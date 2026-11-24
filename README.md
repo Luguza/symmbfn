@@ -17,7 +17,10 @@ We recommend [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micr
 micromamba env create -f env_gpu.yml
 micromamba activate symmbfn
 pip install -e .
+pre-commit install
 ```
+
+`pre-commit install` sets up a git hook that runs ruff (lint and format) on every commit. Run `pre-commit run --all-files` to check the whole repo.
 
 ### Environment variables
 
