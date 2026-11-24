@@ -158,15 +158,15 @@ class bfn4DNG(bfnBase):
             prop=prop
         )
 
-        posloss = self.ctime4continuous_cyclic_loss(
+        posloss = self.continuous_time_cyclic_loss_for_continuous_data(
             t=atom_time, sigma1=self.sigma1_coord, x_pred=coord_pred, x=pos
         )
-        latticeloss = self.ctime4continuous_loss(
+        latticeloss = self.continuous_time_loss_for_continuous_data(
             t=t, sigma1=self.sigma1_lattice, x_pred=lattice_pred, x=ks
         )
-        type_loss = self.ctime4discrete_loss(t=atom_time, beta1=self.beta1, one_hot_x=types, p_0=k_hat, K=self.max_atoms)
+        type_loss = self.continuous_time_loss_for_discrete_data(t=atom_time, beta1=self.beta1, one_hot_x=types, p_0=k_hat, K=self.max_atoms)
         
-        sym_loss = self.ctime4discrete_loss(t=atom_time.repeat_interleave(self.max_axes), beta1=self.beta1_sym, one_hot_x=site_syms, p_0=sym_out, K=self.max_syms)
+        sym_loss = self.continuous_time_loss_for_discrete_data(t=atom_time.repeat_interleave(self.max_axes), beta1=self.beta1_sym, one_hot_x=site_syms, p_0=sym_out, K=self.max_syms)
 
         return (
             posloss,
