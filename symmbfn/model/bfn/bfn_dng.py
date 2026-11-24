@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -19,19 +21,19 @@ SYM_GROUPS = 13
 class bfn4DNG(bfnBase):
     def __init__(
         self,
-        dynamics,
-        beta1,
-        beta1_sym,
-        smooth = True,
-        pred_type = True,
-        max_atoms = 100,
-        max_axes=15,
-        max_syms=13,    
-        device=DEVICE,
-        sigma1_coord=0.02,
-        sigma1_lattice=0.02,
-        sample_steps=500,
-        t_min=0.0001,
+        dynamics: CSPNet,
+        beta1: float,
+        beta1_sym: float,
+        smooth: bool = True,
+        pred_type: bool = True,
+        max_atoms: int = 100,
+        max_axes: int = 15,
+        max_syms: int = 13,
+        device: torch.device = DEVICE,
+        sigma1_coord: float = 0.02,
+        sigma1_lattice: float = 0.02,
+        sample_steps: int = 500,
+        t_min: float = 0.0001,
     ):
         super(bfn4DNG, self).__init__()
         self.max_atoms = max_atoms
@@ -50,18 +52,18 @@ class bfn4DNG(bfnBase):
 
     def interdependency_modeling(
         self,
-        time,
-        mu_pos_t,
-        gamma_coord,
-        theta_type,
-        mu_lattice_t,
-        gamma_lattice,
-        num_atoms,
-        theta_sym,
-        spacegroup,
-        segment_ids=None,
-        prop=None,
-        inference=False,
+        time: torch.Tensor,
+        mu_pos_t: torch.Tensor,
+        gamma_coord: torch.Tensor,
+        theta_type: torch.Tensor,
+        mu_lattice_t: torch.Tensor,
+        gamma_lattice: torch.Tensor,
+        num_atoms: torch.Tensor,
+        theta_sym: torch.Tensor,
+        spacegroup: torch.Tensor,
+        segment_ids: torch.Tensor | None = None,
+        prop: torch.Tensor | None = None,
+        inference: bool = False,
     ):
         """
         Args:
@@ -100,15 +102,15 @@ class bfn4DNG(bfnBase):
 
     def loss_one_step(
         self,
-        t,
-        x,
-        pos,
-        ks,
-        num_atoms,
-        spacegroup,
-        site_syms,
-        segment_ids=None,
-        prop=None,
+        t: torch.Tensor,
+        x: torch.Tensor,
+        pos: torch.Tensor,
+        ks: torch.Tensor,
+        num_atoms: torch.Tensor,
+        spacegroup: torch.Tensor,
+        site_syms: torch.Tensor,
+        segment_ids: torch.Tensor | None = None,
+        prop: torch.Tensor | None = None,
     ):  
         ks = ks.view(-1,6)
         types = torch.nn.functional.one_hot(x, num_classes=self.max_atoms)
@@ -175,7 +177,7 @@ class bfn4DNG(bfnBase):
         )
 
     def forward(
-        self, n_nodes, num_atoms, num_crystals, spacegroup, prop, sample_steps=None, segment_ids=None
+        self, n_nodes: int, num_atoms: torch.Tensor, num_crystals: int, spacegroup: torch.Tensor, prop: torch.Tensor | None, sample_steps: int | None = None, segment_ids: torch.Tensor | None = None
     ):
         """
         The function implements a sampling procedure for BFN

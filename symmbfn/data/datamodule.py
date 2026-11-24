@@ -1,5 +1,7 @@
+from __future__ import annotations
+
 import random
-from typing import Optional, Sequence
+from typing import Sequence
 from pathlib import Path
 
 import hydra
@@ -39,22 +41,22 @@ class CrystDataModule(pl.LightningDataModule):
         datasets: DictConfig,
         num_workers: DictConfig,
         batch_size: DictConfig,
-        scaler_path=None,
+        scaler_path: Path | None = None,
     ):
         super().__init__()
         self.datasets = datasets
         self.num_workers = num_workers
         self.batch_size = batch_size
 
-        self.train_dataset: Optional[Dataset] = None
-        self.val_datasets: Optional[Sequence[Dataset]] = None
-        self.test_datasets: Optional[Sequence[Dataset]] = None
+        self.train_dataset: Dataset | None = None
+        self.val_datasets: Sequence[Dataset] | None = None
+        self.test_datasets: Sequence[Dataset] | None = None
 
     def prepare_data(self) -> None:
         # download only
         pass
 
-    def setup(self, stage: Optional[str] = None):
+    def setup(self, stage: str | None = None):
         """
         construct datasets and assign data scalers.
         """

@@ -1,4 +1,6 @@
-from typing import Any, Optional, Union, Dict
+from __future__ import annotations
+
+from typing import Any, Dict
 import pytorch_lightning as pl
 from pytorch_lightning.callbacks import Callback
 from pytorch_lightning import Trainer, LightningModule
@@ -14,6 +16,7 @@ import glob
 from torch.optim import Optimizer
 from copy import deepcopy
 from overrides import overrides
+from omegaconf import DictConfig
 
 # from typing import Optional Any
 # import pytorch_lightning as pl
@@ -22,14 +25,14 @@ from pytorch_lightning.utilities import rank_zero_only
 
 
 class Queue:
-    def __init__(self, max_len=50):
-        self.items = [1]
+    def __init__(self, max_len: int = 50):
+        self.items: list[float] = [1]
         self.max_len = max_len
 
     def __len__(self):
         return len(self.items)
 
-    def add(self, item):
+    def add(self, item: float):
         self.items.insert(0, item)
         if len(self) > self.max_len:
             self.items.pop()
@@ -43,13 +46,13 @@ class Queue:
 
 class Gradient_clip(Callback):
     # gradient clupping for
-    def __init__(self, Q=Queue(3000), maximum_allowed_norm=1e3) -> None:
+    def __init__(self, Q: Queue = Queue(3000), maximum_allowed_norm: float = 1e3) -> None:
         super().__init__()
         # self.max_norm = max_norm
         self.gradnorm_queue = Q
         self.maximum_allowed_norm = maximum_allowed_norm
 
-    def on_before_optimizer_step(self, trainer, pl_module, optimizer) -> None:
+    def on_before_optimizer_step(self, trainer: Trainer, pl_module: LightningModule, optimizer: Optimizer) -> None:
         # zero graidents if they are not finite
         # if not all([torch.isfinite(t.grad).all() for t in pl_module.parameters()]):
         #     logging.warning("Gradients are not finite number")
@@ -87,7 +90,7 @@ class DebugCallback(Callback):
         super().__init__()
         # self.max_norm = max_norm
 
-    def on_before_optimizer_step(self, trainer, pl_module, optimizer) -> None:
+    def on_before_optimizer_step(self, trainer: Trainer, pl_module: LightningModule, optimizer: Optimizer) -> None:
         if not all([torch.isfinite(t.grad).all() for t in pl_module.parameters()]):
             for t in pl_module.parameters():
                 if not torch.isfinite(t.grad).all():
@@ -116,7 +119,7 @@ class DebugCallback(Callback):
             f"from trainbatch start to after backward took {_cur_time - self._start_time} secs"
         )
 
-    def on_before_optimizer_step(self, trainer, pl_module, optimizer) -> None:
+    def on_before_optimizer_step(self, trainer: Trainer, pl_module: LightningModule, optimizer: Optimizer) -> None:
         super().on_before_optimizer_step(trainer, pl_module, optimizer)
         _cur_time = time.time()
         logging.info(
@@ -147,11 +150,11 @@ class DebugCallback(Callback):
 
 class NormalizerCallback(Callback):
     # for data inputs we need to normalize the data,  before the data outputs we
-    def __init__(self, normalizer_dict) -> None:
+    def __init__(self, normalizer_dict: DictConfig) -> None:
         super().__init__()
         self.normalizer_dict = normalizer_dict
 
-    def quantize(self, pos, h):
+    def quantize(self, pos: Tensor, h: Tensor):
         # quantize the latent space
         h = F.one_hot(torch.argmax(h, dim=-1), num_classes=h.shape[-1])
         return pos, h
@@ -206,7 +209,7 @@ class NormalizerCallback(Callback):
 
 class RecoverCallback(Callback):
     def __init__(
-        self, latest_ckpt, recover_trigger_loss=1e3, skip_count_limit=3, resume=False
+        self, latest_ckpt: str, recover_trigger_loss: float = 1e3, skip_count_limit: int = 3, resume: bool = False
     ) -> None:
         super().__init__()
         self.latest_ckpt = latest_ckpt
@@ -346,8 +349,8 @@ class EMACallback(pl.Callback):
     def __init__(
         self,
         decay: float = 0.9999,
-        ema_device: Optional[Union[torch.device, str]] = None,
-        pin_memory=True,
+        ema_device: torch.device | str | None = None,
+        pin_memory: bool = True,
     ):
         super().__init__()
         self.decay = decay
@@ -396,7 +399,7 @@ class EMACallback(pl.Callback):
 
     @rank_zero_only
     def on_train_batch_end(
-        self, trainer: "pl.Trainer", pl_module: pl.LightningModule, *args, **kwargs
+        self, trainer: "pl.Trainer", pl_module: pl.LightningModule, *args: object, **kwargs: object
     ) -> None:
         # Update EMA weights
         with torch.no_grad():

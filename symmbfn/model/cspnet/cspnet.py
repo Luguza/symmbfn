@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -16,11 +18,11 @@ MAX_ATOMIC_NUM=100
 
 class SinusoidalTimeEmbeddings(nn.Module):
     """ Attention is all you need. """
-    def __init__(self, dim):
+    def __init__(self, dim: int):
         super().__init__()
         self.dim = dim
 
-    def forward(self, time):
+    def forward(self, time: torch.Tensor):
         device = time.device
         half_dim = self.dim // 2
         embeddings = math.log(10000) / (half_dim - 1)
@@ -30,14 +32,14 @@ class SinusoidalTimeEmbeddings(nn.Module):
         return embeddings.squeeze(1)
 
 class SinusoidsEmbedding(nn.Module):
-    def __init__(self, n_frequencies = 10, n_space = 3):
+    def __init__(self, n_frequencies: int = 10, n_space: int = 3):
         super().__init__()
         self.n_frequencies = n_frequencies
         self.n_space = n_space
         self.frequencies = 2 * math.pi * torch.arange(self.n_frequencies)
         self.dim = self.n_frequencies * 2 * self.n_space
 
-    def forward(self, x):
+    def forward(self, x: torch.Tensor):
         emb = x.unsqueeze(-1) * self.frequencies[None, None, :].to(x.device)
         emb = emb.reshape(-1, self.n_frequencies * self.n_space)
         emb = torch.cat((emb.sin(), emb.cos()), dim=-1)
@@ -49,12 +51,12 @@ class CSPLayer(nn.Module):
 
     def __init__(
         self,
-        hidden_dim=128,
-        act_fn=nn.SiLU(),
-        dis_emb=None,
-        ln=False,
-        ip=False,
-        latent_dim=256
+        hidden_dim: int = 128,
+        act_fn: nn.Module = nn.SiLU(),
+        dis_emb: SinusoidsEmbedding | None = None,
+        ln: bool = False,
+        ip: bool = False,
+        latent_dim: int = 256
     ):
         super(CSPLayer, self).__init__()
 
@@ -77,7 +79,7 @@ class CSPLayer(nn.Module):
         if self.ln:
             self.layer_norm = nn.LayerNorm(hidden_dim)
     
-    def edge_model(self, node_features, frac_coords, lattices, edge_index, edge2graph, frac_diff = None):
+    def edge_model(self, node_features: torch.Tensor, frac_coords: torch.Tensor, lattices: torch.Tensor, edge_index: torch.Tensor, edge2graph: torch.Tensor, frac_diff: torch.Tensor | None = None):
 
         hi, hj = node_features[edge_index[0]], node_features[edge_index[1]]
         if frac_diff is None:
@@ -92,14 +94,14 @@ class CSPLayer(nn.Module):
         edge_features = self.edge_mlp(edges_input)
         return edge_features
 
-    def node_model(self, node_features, edge_features, edge_index):
+    def node_model(self, node_features: torch.Tensor, edge_features: torch.Tensor, edge_index: torch.Tensor):
 
         agg = scatter(edge_features, edge_index[0], dim = 0, reduce='mean', dim_size=node_features.shape[0])
         agg = torch.cat([node_features, agg], dim = 1)
         out = self.node_mlp(agg)
         return out
 
-    def forward(self, node_features, frac_coords, lattices, edge_index, edge2graph, frac_diff = None):
+    def forward(self, node_features: torch.Tensor, frac_coords: torch.Tensor, lattices: torch.Tensor, edge_index: torch.Tensor, edge2graph: torch.Tensor, frac_diff: torch.Tensor | None = None):
 
         node_input = node_features
         if self.ln:
@@ -113,23 +115,23 @@ class CSPNet(nn.Module):
 
     def __init__(
         self,
-        hidden_dim = 512,
-        latent_dim = 256,
-        num_layers = 6,
-        max_atoms = 1,
-        act_fn = 'silu',
-        dis_emb = 'sin',
-        num_freqs = 10,
-        edge_style = 'fc',
-        cutoff = 6.0,
-        max_neighbors = 20,
-        max_spacegroup=231,
-        max_syms=13,
-        ln = True,
-        ip = True,
-        smooth = True,
-        pred_type = True,
-        pred_scalar = False
+        hidden_dim: int = 512,
+        latent_dim: int = 256,
+        num_layers: int = 6,
+        max_atoms: int = 1,
+        act_fn: str = 'silu',
+        dis_emb: str = 'sin',
+        num_freqs: int = 10,
+        edge_style: str = 'fc',
+        cutoff: float = 6.0,
+        max_neighbors: int = 20,
+        max_spacegroup: int = 231,
+        max_syms: int = 13,
+        ln: bool = True,
+        ip: bool = True,
+        smooth: bool = True,
+        pred_type: bool = True,
+        pred_scalar: bool = False
     ):
         super(CSPNet, self).__init__()
 
@@ -176,7 +178,7 @@ class CSPNet(nn.Module):
         self.time_embedding = SinusoidalTimeEmbeddings(latent_dim)
 
 
-    def select_symmetric_edges(self, tensor, mask, reorder_idx, inverse_neg):
+    def select_symmetric_edges(self, tensor: torch.Tensor, mask: torch.Tensor, reorder_idx: torch.Tensor, inverse_neg: bool):
         # Mask out counter-edges
         tensor_directed = tensor[mask]
         # Concatenate counter-edges after normal edges
@@ -187,7 +189,7 @@ class CSPNet(nn.Module):
         return tensor_ordered
 
     def reorder_symmetric_edges(
-        self, edge_index, cell_offsets, neighbors, edge_vector
+        self, edge_index: torch.Tensor, cell_offsets: torch.Tensor, neighbors: torch.Tensor, edge_vector: torch.Tensor
     ):
         """
         Reorder edges to make finding counter-directional edges easier.
@@ -263,7 +265,7 @@ class CSPNet(nn.Module):
             edge_vector_new,
         )
 
-    def gen_edges(self, num_atoms, frac_coords, lattices, node2graph):
+    def gen_edges(self, num_atoms: torch.Tensor, frac_coords: torch.Tensor, lattices: torch.Tensor, node2graph: torch.Tensor):
 
         if self.edge_style == 'fc':
             lis = [torch.ones(n,n, device=num_atoms.device) for n in num_atoms]
@@ -287,7 +289,7 @@ class CSPNet(nn.Module):
             return edge_index_new, -edge_vector_new
             
 
-    def forward(self, t, atom_types, frac_coords, lattices, num_atoms, node2graph, site_syms, spacegroup, prop):
+    def forward(self, t: torch.Tensor, atom_types: torch.Tensor, frac_coords: torch.Tensor, lattices: torch.Tensor, num_atoms: torch.Tensor, node2graph: torch.Tensor, site_syms: torch.Tensor, spacegroup: torch.Tensor, prop: torch.Tensor | None):
         t = self.time_embedding(t)
         spacegroup = self.spacegroup_embedding(spacegroup)
         sym_axis_emb = self.sym_axis_embedding(site_syms)    

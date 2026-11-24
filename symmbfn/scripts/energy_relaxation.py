@@ -33,7 +33,7 @@ warnings.filterwarnings('ignore')
 import argparse
 
 
-def process_structure(structure_dict, ppd, relaxer):
+def process_structure(structure_dict: dict[str, object], ppd: PatchedPhaseDiagram, relaxer: StructOptimizer):
     try:
         structure = Structure.from_dict(structure_dict)
         relax_results = relaxer.relax(structure, verbose=False)
@@ -68,13 +68,7 @@ def get_e_hull_from_phase_diagram(
             return float("nan")
 
 
-def load_config(model_path):
-    with initialize_config_dir(str(model_path)):
-        cfg = compose(config_name='hparams')
-    return cfg
-
-
-def n_elem_sun_plot(model_path):
+def n_elem_sun_plot(model_path: str):
     df_path = model_path + "/sun.json"
     result_df = pd.read_json(df_path)
     samples = [Structure.from_dict(x) for x in  result_df['gen_structure']]
@@ -89,7 +83,7 @@ def n_elem_sun_plot(model_path):
     plt.savefig(fig_path)
     plt.close()
 
-def e_hull_plot(model_path):
+def e_hull_plot(model_path: str):
     result_path = model_path + "/all_energies.json"
     result_df = pd.read_json(result_path)
     e_hull = result_df['corr_e_above_hull']
@@ -104,7 +98,7 @@ def e_hull_plot(model_path):
     plt.close()
 
 
-def main(model_path, n_samples):
+def main(model_path: str, n_samples: int):
     ppd_path = "" #enter path to patched phase diagram for mp_20 here
     ppd_mp = get_patched_phase_diagram_mp(ppd_path)
     df_path = model_path + "/eval_gen.json"

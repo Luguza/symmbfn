@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import time
 import argparse
 import torch
@@ -6,10 +8,12 @@ from tqdm import tqdm
 from torch.optim import Adam
 from pathlib import Path
 from types import SimpleNamespace
-from torch_geometric.data import Data, Batch, DataLoader
+from torch_geometric.data import Data, Batch
+from torch_geometric.loader import DataLoader
 from torch.utils.data import Dataset
 from symmbfn.scripts.eval_utils import load_model, lattices_to_params_shape, get_crystals_list
 from symmbfn.common.data_utils import lattice_from_ks
+from symmbfn.model.model import CrystalDNG
 from pymatgen.core.structure import Structure
 from pymatgen.core.lattice import Lattice
 from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
@@ -82,7 +86,7 @@ train_dist = {
 
 
 
-def gen_crystals(loader, model):
+def gen_crystals(loader: DataLoader, model: CrystalDNG):
 
     frac_coords = []
     num_atoms = []
@@ -124,7 +128,7 @@ def gen_crystals(loader, model):
 
 class GenDataset(Dataset):
 
-    def __init__(self, dataset, total_num, dist_path):
+    def __init__(self, dataset: str, total_num: int, dist_path: str):
         super().__init__()
         self.total_num = total_num
         dist = torch.load(dist_path)
@@ -139,7 +143,7 @@ class GenDataset(Dataset):
     def __len__(self) -> int:
         return self.total_num
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: int):
         num_atom = self.num_atoms[index]
         #num_atom = 2
         data = Data(
@@ -153,7 +157,7 @@ class GenDataset(Dataset):
         return data
 
 
-def main(model_path, dist_path, n_samples):
+def main(model_path: str, dist_path: str, n_samples: int):
     
     model_Path = Path(model_path)
     model, test_loader, cfg = load_model(

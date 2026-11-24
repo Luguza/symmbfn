@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import time
 import argparse
 import torch
@@ -8,6 +10,7 @@ from torch.optim import Adam
 from pathlib import Path
 from types import SimpleNamespace
 from torch_geometric.data.batch import Batch
+from torch_geometric.loader import DataLoader
 from hydra import initialize_config_dir
 from hydra.experimental import compose
 
@@ -15,9 +18,10 @@ from hydra.experimental import compose
 
 
 from symmbfn.scripts.eval_utils import load_model, lattices_to_params_shape, get_crystals_list
+from symmbfn.model.model import CrystalCSP
 
 
-def csp(loader, model, num_evals):
+def csp(loader: DataLoader, model: CrystalCSP, num_evals: int):
 
     frac_coords = []
     num_atoms = []
@@ -75,7 +79,7 @@ def csp(loader, model, num_evals):
     )
 
 
-def run(model_path):
+def run(model_path: str):
     model_Path = Path(model_path)
     model, test_loader, cfg = load_model(
         model_Path,

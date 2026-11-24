@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import hydra
 import omegaconf
 import torch
@@ -5,6 +7,7 @@ import pandas as pd
 from omegaconf import ValueNode
 from torch.utils.data import Dataset
 import numpy as np
+import numpy.typing as npt
 from torch_geometric.data import Data, Batch
 import os
 from symmbfn.common.utils import PROJECT_ROOT
@@ -17,7 +20,7 @@ class CrystDataset(Dataset):
                  prop: ValueNode, niggli: ValueNode, primitive: ValueNode,
                  graph_method: ValueNode, preprocess_workers: ValueNode, save_path: ValueNode,
                  data_augmentation: ValueNode, scaling: ValueNode,
-                 **kwargs):
+                 **kwargs: object):
         super().__init__()
         self.path = path
         self.name = name
@@ -32,7 +35,7 @@ class CrystDataset(Dataset):
         self.preprocess(save_path, preprocess_workers, prop)
 
 
-    def preprocess(self, save_path, preprocess_workers, prop):
+    def preprocess(self, save_path: ValueNode, preprocess_workers: ValueNode, prop: ValueNode):
         if os.path.exists(save_path):
             self.cached_data = torch.load(save_path)
         else:
@@ -50,7 +53,7 @@ class CrystDataset(Dataset):
     def __len__(self) -> int:
         return len(self.cached_data)
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: int):
         data_dict = self.cached_data[index]
 
         (frac_coords, atom_types, lengths, angles, ks, edge_indices,
@@ -93,8 +96,8 @@ class CrystDataset(Dataset):
 
 
 class TensorCrystDataset(Dataset):
-    def __init__(self, crystal_array_list, niggli, primitive,
-                 graph_method, preprocess_workers, **kwargs):
+    def __init__(self, crystal_array_list: list[dict[str, npt.NDArray[np.generic]]], niggli: bool, primitive: bool,
+                 graph_method: str, preprocess_workers: int, **kwargs: object):
         super().__init__()
         self.niggli = niggli
         self.primitive = primitive
@@ -110,7 +113,7 @@ class TensorCrystDataset(Dataset):
     def __len__(self) -> int:
         return len(self.cached_data)
 
-    def __getitem__(self, index):
+    def __getitem__(self, index: int):
         data_dict = self.cached_data[index]
 
         (frac_coords, atom_types, lengths, angles, edge_indices,

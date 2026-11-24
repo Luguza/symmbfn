@@ -1,14 +1,17 @@
+from __future__ import annotations
+
 import pytorch_lightning as pl
 import torch
 import copy
 import hydra
+from torch_geometric.data import Batch
 from symmbfn.scripts.eval_utils import lattices_to_params_shape
 DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
 
 
 class BaseModule(pl.LightningModule):
-    def __init__(self, *args, **kwargs) -> None:
+    def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__()
         # populate self.hparams with args and kwargs automagically!
         self.save_hyperparameters()
@@ -33,7 +36,7 @@ class BaseModule(pl.LightningModule):
 
 
 class CrystalDNG(BaseModule):
-    def __init__(self, *args, **kwargs) -> None:
+    def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)
         
         #self.cfg = config
@@ -48,7 +51,7 @@ class CrystalDNG(BaseModule):
 
         self.bfn = hydra.utils.instantiate(self.hparams.bfn)
 
-    def forward(self, data):
+    def forward(self, data: Batch):
         outputs ={}
         segment_ids = data.batch
         num_atoms = data.num_atoms
@@ -72,7 +75,7 @@ class CrystalDNG(BaseModule):
 
         return outputs, theta_chain
 
-    def training_step(self, data, batch_idx):
+    def training_step(self, data: Batch, batch_idx: int):
         
         segment_ids = data.batch
         frac_coords = data.asym_coords
@@ -116,7 +119,7 @@ class CrystalDNG(BaseModule):
         )
         return loss
 
-    def test_step(self, batch, batch_idx):
+    def test_step(self, batch: Batch, batch_idx: int):
         sample_steps = self.cfg.bfn.sample_steps
         n_nodes = batch.pos.shape[0]
         h, charges, x, edge_index, segment_ids = (
@@ -158,7 +161,7 @@ class CrystalDNG(BaseModule):
         return {"in_data": in_data, "out_data": out_data}
 
     @torch.no_grad()
-    def validation_step(self, batch, batch_idx):
+    def validation_step(self, batch: Batch, batch_idx: int):
         types, frac_coords, lengths, angles, segment_ids = (
             batch.asym_species,  # [n_nodes, n_features]
             batch.asym_coords,  # [n_nodes, 3]
@@ -227,7 +230,7 @@ class CrystalDNG(BaseModule):
     
 
 class CrystalCSP(BaseModule):
-    def __init__(self, *args, **kwargs) -> None:
+    def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)
         
         self.train_losses = []
@@ -239,7 +242,7 @@ class CrystalCSP(BaseModule):
 
         self.bfn = hydra.utils.instantiate(self.hparams.bfn)
 
-    def forward(self, data):
+    def forward(self, data: Batch):
         outputs ={}
         segment_ids = data.batch
         num_atoms = data.asym_num_atoms
@@ -264,7 +267,7 @@ class CrystalCSP(BaseModule):
 
         return outputs, theta_chain
 
-    def training_step(self, data, batch_idx):
+    def training_step(self, data: Batch, batch_idx: int):
         
         segment_ids = data.batch
         frac_coords = data.asym_coords
@@ -306,7 +309,7 @@ class CrystalCSP(BaseModule):
         )
         return loss
 
-    def test_step(self, batch, batch_idx):
+    def test_step(self, batch: Batch, batch_idx: int):
         sample_steps = self.cfg.bfn.sample_steps
         n_nodes = batch.pos.shape[0]
         h, charges, x, edge_index, segment_ids = (
@@ -348,7 +351,7 @@ class CrystalCSP(BaseModule):
         return {"in_data": in_data, "out_data": out_data}
 
     @torch.no_grad()
-    def validation_step(self, batch, batch_idx):
+    def validation_step(self, batch: Batch, batch_idx: int):
         types, frac_coords, lengths, angles, segment_ids = (
             batch.asym_species,  # [n_nodes, n_features]
             batch.asym_coords,  # [n_nodes, 3]

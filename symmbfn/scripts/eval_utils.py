@@ -1,5 +1,9 @@
+from __future__ import annotations
+
 import itertools
+from typing import TYPE_CHECKING, Sequence
 import numpy as np
+import numpy.typing as npt
 import torch
 import hydra
 
@@ -8,6 +12,7 @@ from scipy.spatial.distance import cdist
 from hydra.experimental import compose
 from hydra import initialize_config_dir
 from pathlib import Path
+from pymatgen.core.structure import Structure
 
 import smact
 from smact.screening import pauling_test
@@ -21,6 +26,9 @@ from symmbfn.data.dataset import TensorCrystDataset
 from symmbfn.data.datamodule import worker_init_fn
 
 from torch_geometric.data import DataLoader
+
+if TYPE_CHECKING:
+    from symmbfn.scripts.compute_metrics import Crystal
 
 CompScaler = StandardScaler(
     means=np.array(CompScalerMeans),
@@ -50,7 +58,7 @@ recommand_step_lr = {
 }
 
 
-def lattices_to_params_shape(lattices):
+def lattices_to_params_shape(lattices: torch.Tensor):
 
     lengths = torch.sqrt(torch.sum(lattices ** 2, dim=-1))
     angles = torch.zeros_like(lengths)
@@ -63,7 +71,7 @@ def lattices_to_params_shape(lattices):
 
     return lengths, angles
 
-def load_data(file_path):
+def load_data(file_path: str):
     if file_path[-3:] == 'npy':
         data = np.load(file_path, allow_pickle=True).item()
         for k, v in data.items():
@@ -77,7 +85,7 @@ def load_data(file_path):
     return data
 
 
-def get_model_path(eval_model_name):
+def get_model_path(eval_model_name: str):
     #LTODO
     import symmbfn
     model_path = (
@@ -85,13 +93,13 @@ def get_model_path(eval_model_name):
     return model_path
 
 
-def load_config(model_path):
+def load_config(model_path: str | Path):
     with initialize_config_dir(str(model_path)):
         cfg = compose(config_name='hparams')
     return cfg
 
 
-def load_model(model_path, load_data=False, testing=True):
+def load_model(model_path: Path, load_data: bool = False, testing: bool = True):
     with initialize_config_dir(str(model_path)):
         cfg = compose(config_name='hparams')
         model = hydra.utils.instantiate(
@@ -139,7 +147,7 @@ def load_model(model_path, load_data=False, testing=True):
 
 
 def get_crystals_list(
-        frac_coords, atom_types, syms, ks, spacegroups, num_atoms):
+        frac_coords: torch.Tensor, atom_types: torch.Tensor, syms: torch.Tensor, ks: torch.Tensor, spacegroups: torch.Tensor, num_atoms: torch.Tensor):
     """
     args:
         frac_coords: (num_atoms, 3)
@@ -172,7 +180,7 @@ def get_crystals_list(
     return crystal_array_list
 
 def get_data_crystals_list(
-        frac_coords, atom_types, lengths, angles, num_atoms):
+        frac_coords: torch.Tensor, atom_types: torch.Tensor, lengths: torch.Tensor, angles: torch.Tensor, num_atoms: torch.Tensor):
     """
     args:
         frac_coords: (num_atoms, 3)
@@ -201,9 +209,9 @@ def get_data_crystals_list(
         start_idx = start_idx + num_atom
     return crystal_array_list
 
-def smact_validity(comp, count,
-                   use_pauling_test=True,
-                   include_alloys=True):
+def smact_validity(comp: Sequence[int], count: Sequence[int],
+                   use_pauling_test: bool = True,
+                   include_alloys: bool = True):
     elem_symbols = tuple([chemical_symbols[elem] for elem in comp])
     space = smact.element_dictionary(elem_symbols)
     smact_elems = [e[1] for e in space.items()]
@@ -245,7 +253,7 @@ def smact_validity(comp, count,
     return False
 
 
-def structure_validity(crystal, cutoff=0.5):
+def structure_validity(crystal: Structure, cutoff: float = 0.5):
     dist_mat = crystal.distance_matrix
     # Pad diagonal with a large number
     dist_mat = dist_mat + np.diag(
@@ -256,14 +264,14 @@ def structure_validity(crystal, cutoff=0.5):
         return True
 
 
-def get_fp_pdist(fp_array):
+def get_fp_pdist(fp_array: npt.NDArray[np.float64] | list[npt.NDArray[np.float64]]):
     if isinstance(fp_array, list):
         fp_array = np.array(fp_array)
     fp_pdists = pdist(fp_array)
     return fp_pdists.mean()
 
 
-def prop_model_eval(eval_model_name, crystal_array_list):
+def prop_model_eval(eval_model_name: str, crystal_array_list: list[dict[str, npt.NDArray[np.generic]]]):
 
     model_path = get_model_path(eval_model_name)
 
@@ -298,7 +306,7 @@ def prop_model_eval(eval_model_name, crystal_array_list):
     return all_preds.tolist()
 
 
-def filter_fps(struc_fps, comp_fps):
+def filter_fps(struc_fps: Sequence[npt.NDArray[np.float64] | None], comp_fps: Sequence[list[float] | None]):
     assert len(struc_fps) == len(comp_fps)
 
     filtered_struc_fps, filtered_comp_fps = [], []
@@ -310,8 +318,8 @@ def filter_fps(struc_fps, comp_fps):
     return filtered_struc_fps, filtered_comp_fps
 
 
-def compute_cov(crys, gt_crys,
-                struc_cutoff, comp_cutoff, num_gen_crystals=None):
+def compute_cov(crys: Sequence[Crystal], gt_crys: Sequence[Crystal],
+                struc_cutoff: float, comp_cutoff: float, num_gen_crystals: int | None = None):
     struc_fps = [c.struct_fp for c in crys]
     comp_fps = [c.comp_fp for c in crys]
     gt_struc_fps = [c.struct_fp for c in gt_crys]

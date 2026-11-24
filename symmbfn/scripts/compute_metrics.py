@@ -1,9 +1,13 @@
+from __future__ import annotations
+
 from collections import Counter
+from typing import Mapping, Sequence
 import argparse
 import os
 import json
 import torch
 import numpy as np
+import numpy.typing as npt
 import pandas as pd
 from pathlib import Path
 from tqdm import tqdm
@@ -56,7 +60,7 @@ COV_Cutoffs = {
     'perovskite': {'struc': 0.2, 'comp': 4},
 }
 
-def modify_frac_coords_one(frac_coords, site_symm, atom_types, spacegroup):
+def modify_frac_coords_one(frac_coords: torch.Tensor, site_symm: torch.Tensor, atom_types: torch.Tensor, spacegroup: torch.Tensor):
     spacegroup = spacegroup.item()
     site_symm_axis = site_symm.reshape(-1, SITE_SYMM_AXES, SITE_SYMM_PGS).to(dtype=torch.float32)
     # Get site symmetry of each WP for the spacegroup
@@ -99,7 +103,7 @@ def modify_frac_coords_one(frac_coords, site_symm, atom_types, spacegroup):
 
 class Crystal(object):
 
-    def __init__(self, crys_array_dict, dataset=False):
+    def __init__(self, crys_array_dict: Mapping[str, torch.Tensor | npt.NDArray[np.generic]], dataset: bool = False):
         self.frac_coords = crys_array_dict['frac_coords']
         self.atom_types = crys_array_dict['atom_types']
         if not dataset:
@@ -191,7 +195,7 @@ class Crystal(object):
 
 class RecEval(object):
 
-    def __init__(self, pred_crys, gt_crys, stol=0.5, angle_tol=10, ltol=0.3):
+    def __init__(self, pred_crys: Sequence[Crystal], gt_crys: Sequence[Crystal], stol: float = 0.5, angle_tol: float = 10, ltol: float = 0.3):
         assert len(pred_crys) == len(gt_crys)
         self.matcher = StructureMatcher(
             stol=stol, angle_tol=angle_tol, ltol=ltol)
@@ -199,7 +203,7 @@ class RecEval(object):
         self.gts = gt_crys
 
     def get_match_rate_and_rms(self):
-        def process_one(pred, gt, is_valid):
+        def process_one(pred: Crystal, gt: Crystal, is_valid: bool):
             #if not is_valid:
             #    print('fail')
             #    return None
@@ -233,7 +237,7 @@ class RecEval(object):
 
 class GenEval(object):
 
-    def __init__(self, pred_crys, gt_crys, n_samples=10, eval_model_name=None):
+    def __init__(self, pred_crys: Sequence[Crystal], gt_crys: Sequence[Crystal], n_samples: int = 10, eval_model_name: str | None = None):
         self.crys = pred_crys
         self.gt_crys = gt_crys
         self.n_samples = n_samples
@@ -243,7 +247,7 @@ class GenEval(object):
         if len(valid_crys) >= n_samples:
             sampled_indices = np.random.choice(
                 len(valid_crys), n_samples, replace=False)
-            self.valid_samples = [valid_crys[i] for i in sampled_indices]
+            self.valid_samples: list[Crystal] = [valid_crys[i] for i in sampled_indices]
         else:
             raise Exception(
             f'not enough valid crystals in the predicted set: {len(valid_crys)}/{n_samples}')
@@ -286,7 +290,7 @@ class GenEval(object):
         wdist_spacegroup = wasserstein_distance(pred_spacegroup, gt_spacegroup)
         return {'wdist_spacegroup': wdist_spacegroup}
     
-    def spacegroup_jsd(self, pred_spacegroup, gt_spacegroup): 
+    def spacegroup_jsd(self, pred_spacegroup: list[int], gt_spacegroup: list[int]): 
         freq1 = Counter(pred_spacegroup)
         freq2 = Counter(gt_spacegroup)
         
@@ -331,7 +335,7 @@ class GenEval(object):
             comp_cutoff=cutoff_dict['comp'])
         return cov_metrics_dict
     
-    def densitiy_plot(self, model_path):
+    def densitiy_plot(self, model_path: str):
         pred_densities = [c.structure.density for c in self.valid_samples]
         gt_densities = [c.structure.density for c in self.gt_crys]
         bins = [i+0.5 for i in range(0, 25)]
@@ -345,7 +349,7 @@ class GenEval(object):
         plt.close()
 
 
-    def n_elem_plot(self, model_path):
+    def n_elem_plot(self, model_path: str):
         pred_nelems = [len(set(c.structure.species))
                        for c in self.valid_samples]
         gt_nelems = [len(set(c.structure.species)) for c in self.gt_crys]
@@ -358,7 +362,7 @@ class GenEval(object):
         plt.savefig(fig_path)
         plt.close()
 
-    def spacegroup_plot(self, model_path):
+    def spacegroup_plot(self, model_path: str):
         class_labels = [c.spacegroup for c in self.valid_samples]
         #gt_spacegroup = [c.spacegroup for c in self.gt_crys]
         categories = [i for i in range(1,231)]  # Sort for consistent order
@@ -401,7 +405,7 @@ class GenEval(object):
         plt.savefig(fig_path)
         plt.close()
     
-    def eform_plot(self, model_path):
+    def eform_plot(self, model_path: str):
         pred_spacegroup = [c.spacegroup for c in self.valid_samples]
         gt_spacegroup = [c.spacegroup for c in self.gt_crys]
         bins = [i+0.5 for i in range(0, 240)]
@@ -429,7 +433,7 @@ class GenEval(object):
 
 
 
-def get_file_paths(root_path, task, label='', suffix='pt'):
+def get_file_paths(root_path: str, task: str, label: str = '', suffix: str = 'pt'):
     if args.label == '':
         out_name = f'eval_{task}.{suffix}'
     else:
@@ -438,7 +442,7 @@ def get_file_paths(root_path, task, label='', suffix='pt'):
     return out_name
 
 
-def get_crystal_array_list(file_path, batch_idx=0):
+def get_crystal_array_list(file_path: str, batch_idx: int = 0):
     data = load_data(file_path)
     if batch_idx == -1:
         batch_size = data['frac_coords'].shape[0]
@@ -482,7 +486,7 @@ def get_crystal_array_list(file_path, batch_idx=0):
 
     return crys_array_list, true_crystal_array_list
 
-def get_gt_crys_ori(cif):
+def get_gt_crys_ori(cif: str):
     structure = Structure.from_str(cif,fmt='cif')
     lattice = structure.lattice
     crys_array_dict = {
@@ -494,7 +498,7 @@ def get_gt_crys_ori(cif):
     return Crystal(crys_array_dict, dataset=True) 
 
 
-def main(args):
+def main(args: argparse.Namespace):
     all_metrics = {}
 
     cfg = load_config(args.root_path)
@@ -542,13 +546,13 @@ def main(args):
         with open(metrics_out_file, 'w') as f:
             json.dump(all_metrics, f)
 
-def save_results(batch_results, batch_index, folder_path):
+def save_results(batch_results: object, batch_index: int, folder_path: str):
     filename = os.path.join(folder_path, f"crystals_batch_{batch_index}.pkl")
     with open(filename, "wb") as file:
         pickle.dump(batch_results, file)
     print(f"Batch {batch_index} saved to {filename}")
 
-def run(path, gt_path):
+def run(path: str, gt_path: str):
     data_path = path + "/eval_gen.pt"
     df_path = path + "/eval_gen.json"
     crys_array_list, _ = get_crystal_array_list(data_path, batch_idx = -2)
@@ -577,7 +581,7 @@ def run(path, gt_path):
     print(gen_metrics)
 
 
-def run_csp(path):
+def run_csp(path: str):
     recon_file_path = path + "/eval_csp.pt"
     crys_array_list, true_crystal_array_list = get_crystal_array_list(
         recon_file_path, batch_idx=-2)

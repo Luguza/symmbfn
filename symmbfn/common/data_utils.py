@@ -1,4 +1,7 @@
+from __future__ import annotations
+
 import numpy as np
+import numpy.typing as npt
 import pandas as pd
 import networkx as nx
 import torch
@@ -10,6 +13,7 @@ from pymatgen.core.structure import Structure
 from pymatgen.core.lattice import Lattice
 from pymatgen.analysis.graphs import StructureGraph
 from pymatgen.analysis import local_env
+from torch_geometric.data import Batch
 
 from networkx.algorithms.components import is_connected
 
@@ -109,23 +113,23 @@ B_MATRICES[5, 0, 0] =  B_MATRICES[5, 1, 1]  = B_MATRICES[5, 2, 2]  = 1
 CrystalNN = local_env.CrystalNN(
     distance_cutoffs=None, x_diff_weight=-1, porous_adjustment=False)
 
-def frobenius_prod(A, B):
+def frobenius_prod(A: npt.NDArray[np.float64], B: npt.NDArray[np.float64]):
     return np.trace(A.T @ B)
 
-def lattice_to_ks(L):
+def lattice_to_ks(L: npt.NDArray[np.float64]):
     ks = np.zeros(6)
     S = scipy.linalg.logm(L)
     for i in range(6):
         ks[i] = frobenius_prod(S, B_MATRICES[i]) / frobenius_prod(B_MATRICES[i], B_MATRICES[i])
     return ks
 
-def lattice_from_ks(ks):
+def lattice_from_ks(ks: torch.Tensor):
     ks = ks.reshape(6, 1, 1)
     S = np.multiply(ks, B_MATRICES).sum(0)
     L = scipy.linalg.expm(S)
     return torch.tensor(L)
 
-def sg_to_ks_mask(sg):
+def sg_to_ks_mask(sg: torch.Tensor):
     n_lattices = sg.shape[0]
     ks_mask = torch.ones((n_lattices, 6)).to(sg.device)
     ks_add = torch.zeros((n_lattices, 6)).to(sg.device)
@@ -149,10 +153,10 @@ def sg_to_ks_mask(sg):
 
     return ks_mask, ks_add
 
-def mask_ks(ks, ks_mask, ks_add):
+def mask_ks(ks: torch.Tensor, ks_mask: torch.Tensor, ks_add: torch.Tensor):
     return ks * ks_mask + ks_add
 
-def build_crystal(crystal_str, niggli=True, primitive=False):
+def build_crystal(crystal_str: str, niggli: bool = True, primitive: bool = False):
     """Build crystal from cif string."""
     crystal = Structure.from_str(crystal_str, fmt='cif')
     if primitive:
@@ -171,7 +175,7 @@ def build_crystal(crystal_str, niggli=True, primitive=False):
     # assert canonical_crystal.matches(crystal)
     return canonical_crystal
 
-def refine_spacegroup(crystal, tol=0.01):
+def refine_spacegroup(crystal: Structure, tol: float = 0.01):
     spga = SpacegroupAnalyzer(crystal, symprec=tol)
     crystal = spga.get_conventional_standard_structure()
     space_group = spga.get_space_group_number()
@@ -184,7 +188,7 @@ def refine_spacegroup(crystal, tol=0.01):
     return crystal, space_group
 
 
-def get_symmetry_info(crystal, tol=0.01):
+def get_symmetry_info(crystal: Structure, tol: float = 0.01):
     spga = SpacegroupAnalyzer(crystal, symprec=tol)
     crystal = spga.get_refined_structure()
     ori_crystal =Structure(
@@ -240,7 +244,7 @@ def get_symmetry_info(crystal, tol=0.01):
     )
     return ori_crystal, sym_info
 
-def build_crystal_graph(crystal, graph_method='crystalnn'):
+def build_crystal_graph(crystal: Structure, graph_method: str = 'crystalnn'):
     """
     """
 
@@ -282,7 +286,7 @@ def build_crystal_graph(crystal, graph_method='crystalnn'):
 
     return frac_coords, atom_types, lengths, angles, ks, edge_indices, to_jimages, num_atoms
     
-def abs_cap(val, max_abs_val=1):
+def abs_cap(val: float, max_abs_val: float = 1):
     """
     Returns the value with its absolute value capped at max_abs_val.
     Particularly useful in passing values to trignometric functions where
@@ -297,7 +301,7 @@ def abs_cap(val, max_abs_val=1):
     return max(min(val, max_abs_val), -max_abs_val)
 
 
-def lattice_params_to_matrix(a, b, c, alpha, beta, gamma):
+def lattice_params_to_matrix(a: float, b: float, c: float, alpha: float, beta: float, gamma: float):
     """Converts lattice from abc, angles to matrix.
     https://github.com/materialsproject/pymatgen/blob/b789d74639aa851d7e5ee427a765d9fd5a8d1079/pymatgen/core/lattice.py#L311
     """
@@ -320,7 +324,7 @@ def lattice_params_to_matrix(a, b, c, alpha, beta, gamma):
     return np.array([vector_a, vector_b, vector_c])
 
 
-def lattice_params_to_matrix_torch(lengths, angles):
+def lattice_params_to_matrix_torch(lengths: torch.Tensor, angles: torch.Tensor):
     """Batched torch version to compute lattice matrix from params.
 
     lengths: torch.Tensor of shape (N, 3), unit A
@@ -351,7 +355,7 @@ def lattice_params_to_matrix_torch(lengths, angles):
     return torch.stack([vector_a, vector_b, vector_c], dim=1)
 
 
-def compute_volume(batch_lattice):
+def compute_volume(batch_lattice: torch.Tensor):
     """Compute volume from batched lattice matrix
 
     batch_lattice: (N, 3, 3)
@@ -361,12 +365,12 @@ def compute_volume(batch_lattice):
                                   torch.cross(vector_b, vector_c, dim=1)))
 
 
-def lengths_angles_to_volume(lengths, angles):
+def lengths_angles_to_volume(lengths: torch.Tensor, angles: torch.Tensor):
     lattice = lattice_params_to_matrix_torch(lengths, angles)
     return compute_volume(lattice)
 
 
-def lattice_matrix_to_params(matrix):
+def lattice_matrix_to_params(matrix: npt.NDArray[np.float64]):
     lengths = np.sqrt(np.sum(matrix ** 2, axis=1)).tolist()
 
     angles = np.zeros(3)
@@ -380,7 +384,7 @@ def lattice_matrix_to_params(matrix):
     alpha, beta, gamma = angles
     return a, b, c, alpha, beta, gamma
 
-def lattices_to_params_shape(lattices):
+def lattices_to_params_shape(lattices: torch.Tensor):
 
     lengths = torch.sqrt(torch.sum(lattices ** 2, dim=-1))
     angles = torch.zeros_like(lengths)
@@ -395,12 +399,12 @@ def lattices_to_params_shape(lattices):
 
 
 def frac_to_cart_coords(
-    frac_coords,
-    lengths,
-    angles,
-    num_atoms,
-    regularized = True,
-    lattices = None
+    frac_coords: torch.Tensor,
+    lengths: torch.Tensor,
+    angles: torch.Tensor,
+    num_atoms: torch.Tensor,
+    regularized: bool = True,
+    lattices: torch.Tensor | None = None
 ):
     if regularized:
         frac_coords = frac_coords % 1.
@@ -413,11 +417,11 @@ def frac_to_cart_coords(
 
 
 def cart_to_frac_coords(
-    cart_coords,
-    lengths,
-    angles,
-    num_atoms,
-    regularized = True
+    cart_coords: torch.Tensor,
+    lengths: torch.Tensor,
+    angles: torch.Tensor,
+    num_atoms: torch.Tensor,
+    regularized: bool = True
 ):
     lattice = lattice_params_to_matrix_torch(lengths, angles)
     # use pinv in case the predicted lattice is not rank 3
@@ -430,17 +434,17 @@ def cart_to_frac_coords(
 
 
 def get_pbc_distances(
-    coords,
-    edge_index,
-    lengths,
-    angles,
-    to_jimages,
-    num_atoms,
-    num_bonds,
-    coord_is_cart=False,
-    return_offsets=False,
-    return_distance_vec=False,
-    lattices=None
+    coords: torch.Tensor,
+    edge_index: torch.Tensor,
+    lengths: torch.Tensor,
+    angles: torch.Tensor,
+    to_jimages: torch.Tensor,
+    num_atoms: torch.Tensor,
+    num_bonds: torch.Tensor,
+    coord_is_cart: bool = False,
+    return_offsets: bool = False,
+    return_distance_vec: bool = False,
+    lattices: torch.Tensor | None = None
 ):
     if lattices is None:
         lattices = lattice_params_to_matrix_torch(lengths, angles)
@@ -477,7 +481,7 @@ def get_pbc_distances(
     return out
 
 
-def radius_graph_pbc_wrapper(data, radius, max_num_neighbors_threshold, device):
+def radius_graph_pbc_wrapper(data: Batch, radius: float, max_num_neighbors_threshold: int, device: torch.device):
     cart_coords = frac_to_cart_coords(
         data.frac_coords, data.lengths, data.angles, data.num_atoms)
     return radius_graph_pbc(
@@ -485,12 +489,12 @@ def radius_graph_pbc_wrapper(data, radius, max_num_neighbors_threshold, device):
         max_num_neighbors_threshold, device)
 
 def repeat_blocks(
-    sizes,
-    repeats,
-    continuous_indexing=True,
-    start_idx=0,
-    block_inc=0,
-    repeat_inc=0,
+    sizes: torch.Tensor,
+    repeats: torch.Tensor | int,
+    continuous_indexing: bool = True,
+    start_idx: int = 0,
+    block_inc: torch.Tensor | int = 0,
+    repeat_inc: torch.Tensor | int = 0,
 ):
     """Repeat blocks of indices.
     Adapted from https://stackoverflow.com/questions/51154989/numpy-vectorized-function-to-repeat-blocks-of-consecutive-elements
@@ -630,7 +634,7 @@ def repeat_blocks(
 
 
 
-def radius_graph_pbc(pos, lengths, angles, natoms, radius, max_num_neighbors_threshold, device, lattices=None):
+def radius_graph_pbc(pos: torch.Tensor, lengths: torch.Tensor | None, angles: torch.Tensor | None, natoms: torch.Tensor, radius: float, max_num_neighbors_threshold: int | None, device: torch.device, lattices: torch.Tensor | None = None):
     
     # device = pos.device
     batch_size = len(natoms)
@@ -813,7 +817,7 @@ def radius_graph_pbc(pos, lengths, angles, natoms, radius, max_num_neighbors_thr
 
 
 def get_max_neighbors_mask(
-    natoms, index, atom_distance, max_num_neighbors_threshold
+    natoms: torch.Tensor, index: torch.Tensor, atom_distance: torch.Tensor, max_num_neighbors_threshold: int
 ):
     """
     Give a mask that filters out edges so that each atom has at most
@@ -899,9 +903,9 @@ def get_max_neighbors_mask(
     return mask_num_neighbors, num_neighbors_image
 
 
-def radius_graph_pbc_(cart_coords, lengths, angles, num_atoms,
-                     radius, max_num_neighbors_threshold, device,
-                     topk_per_pair=None):
+def radius_graph_pbc_(cart_coords: torch.Tensor, lengths: torch.Tensor, angles: torch.Tensor, num_atoms: torch.Tensor,
+                     radius: float, max_num_neighbors_threshold: int, device: torch.device,
+                     topk_per_pair: torch.Tensor | None = None):
     """Computes pbc graph edges under pbc.
 
     topk_per_pair: (num_atom_pairs,), select topk edges per atom pair
@@ -1107,9 +1111,9 @@ def radius_graph_pbc_(cart_coords, lengths, angles, num_atoms,
         return edge_index, unit_cell, num_neighbors_image, topk_mask
 
 
-def min_distance_sqr_pbc(cart_coords1, cart_coords2, lengths, angles,
-                         num_atoms, device, return_vector=False,
-                         return_to_jimages=False):
+def min_distance_sqr_pbc(cart_coords1: torch.Tensor, cart_coords2: torch.Tensor, lengths: torch.Tensor, angles: torch.Tensor,
+                         num_atoms: torch.Tensor, device: torch.device, return_vector: bool = False,
+                         return_to_jimages: bool = False):
     """Compute the pbc distance between atoms in cart_coords1 and cart_coords2.
     This function assumes that cart_coords1 and cart_coords2 have the same number of atoms
     in each data point.
@@ -1180,25 +1184,25 @@ def min_distance_sqr_pbc(cart_coords1, cart_coords2, lengths, angles,
 class StandardScalerTorch(object):
     """Normalizes the targets of a dataset."""
 
-    def __init__(self, means=None, stds=None):
+    def __init__(self, means: torch.Tensor | None = None, stds: torch.Tensor | None = None):
         self.means = means
         self.stds = stds
 
-    def fit(self, X):
+    def fit(self, X: torch.Tensor):
         X = torch.tensor(X, dtype=torch.float)
         self.means = torch.mean(X, dim=0)
         # https://github.com/pytorch/pytorch/issues/29372
         self.stds = torch.std(X, dim=0, unbiased=False) + EPSILON
 
-    def transform(self, X):
+    def transform(self, X: torch.Tensor):
         X = torch.tensor(X, dtype=torch.float)
         return (X - self.means) / self.stds
 
-    def inverse_transform(self, X):
+    def inverse_transform(self, X: torch.Tensor):
         X = torch.tensor(X, dtype=torch.float)
         return X * self.stds + self.means
 
-    def match_device(self, tensor):
+    def match_device(self, tensor: torch.Tensor):
         if self.means.device != tensor.device:
             self.means = self.means.to(tensor.device)
             self.stds = self.stds.to(tensor.device)
@@ -1216,14 +1220,14 @@ class StandardScalerTorch(object):
         )
 
 
-def get_scaler_from_data_list(data_list, key):
+def get_scaler_from_data_list(data_list: list[dict[str, object]], key: str):
     targets = torch.tensor([d[key] for d in data_list])
     scaler = StandardScalerTorch()
     scaler.fit(targets)
     return scaler
 
 
-def process_one(row, niggli, primitive, graph_method, prop_list, use_space_group = False, tol=0.01):
+def process_one(row: pd.Series, niggli: bool, primitive: bool, graph_method: str, prop_list: list[str], use_space_group: bool = False, tol: float = 0.01):
     crystal_str = row['cif']
     crystal = build_crystal(
         crystal_str, niggli=niggli, primitive=primitive)
@@ -1244,8 +1248,8 @@ def process_one(row, niggli, primitive, graph_method, prop_list, use_space_group
     return result_dict
 
 
-def preprocess(input_file, num_workers, niggli, primitive, graph_method,
-               prop_list, use_space_group = False, tol=0.01):
+def preprocess(input_file: str, num_workers: int, niggli: bool, primitive: bool, graph_method: str,
+               prop_list: list[str], use_space_group: bool = False, tol: float = 0.01):
     df = pd.read_csv(input_file)
 
     unordered_results = p_umap(
@@ -1266,8 +1270,8 @@ def preprocess(input_file, num_workers, niggli, primitive, graph_method,
     return ordered_results
 
 
-def preprocess_tensors(crystal_array_list, niggli, primitive, graph_method):
-    def process_one(batch_idx, crystal_array, niggli, primitive, graph_method):
+def preprocess_tensors(crystal_array_list: list[dict[str, npt.NDArray[np.generic]]], niggli: bool, primitive: bool, graph_method: str):
+    def process_one(batch_idx: int, crystal_array: dict[str, npt.NDArray[np.generic]], niggli: bool, primitive: bool, graph_method: str):
         frac_coords = crystal_array['frac_coords']
         atom_types = crystal_array['atom_types']
         lengths = crystal_array['lengths']
@@ -1299,7 +1303,7 @@ def preprocess_tensors(crystal_array_list, niggli, primitive, graph_method):
     return ordered_results
 
 
-def add_scaled_lattice_prop(data_list, lattice_scale_method):
+def add_scaled_lattice_prop(data_list: list[dict[str, object]], lattice_scale_method: str):
     for dict in data_list:
         graph_arrays = dict['graph_arrays']
         # the indexes are brittle if more objects are returned
@@ -1315,16 +1319,16 @@ def add_scaled_lattice_prop(data_list, lattice_scale_method):
         dict['scaled_lattice'] = np.concatenate([lengths, angles])
 
 
-def mard(targets, preds):
+def mard(targets: torch.Tensor, preds: torch.Tensor):
     """Mean absolute relative difference."""
     assert torch.all(targets > 0.)
     return torch.mean(torch.abs(targets - preds) / targets)
 
 
 def batch_accuracy_precision_recall(
-    pred_edge_probs,
-    edge_overlap_mask,
-    num_bonds
+    pred_edge_probs: torch.Tensor | None,
+    edge_overlap_mask: torch.Tensor | None,
+    num_bonds: torch.Tensor | None
 ):
     if (pred_edge_probs is None and edge_overlap_mask is None and
             num_bonds is None):
@@ -1358,7 +1362,7 @@ class StandardScaler:
         means and divides by the standard deviations.
     """
 
-    def __init__(self, means=None, stds=None, replace_nan_token=None):
+    def __init__(self, means: npt.NDArray[np.float64] | None = None, stds: npt.NDArray[np.float64] | None = None, replace_nan_token: float | None = None):
         """
         :param means: An optional 1D numpy array of precomputed means.
         :param stds: An optional 1D numpy array of precomputed standard deviations.
@@ -1368,7 +1372,7 @@ class StandardScaler:
         self.stds = stds
         self.replace_nan_token = replace_nan_token
 
-    def fit(self, X):
+    def fit(self, X: npt.ArrayLike):
         """
         Learns means and standard deviations across the 0th axis of the data :code:`X`.
         :param X: A list of lists of floats (or None).
@@ -1386,7 +1390,7 @@ class StandardScaler:
 
         return self
 
-    def transform(self, X):
+    def transform(self, X: npt.ArrayLike):
         """
         Transforms the data by subtracting the means and dividing by the standard deviations.
         :param X: A list of lists of floats (or None).
@@ -1399,7 +1403,7 @@ class StandardScaler:
 
         return transformed_with_none
 
-    def inverse_transform(self, X):
+    def inverse_transform(self, X: npt.ArrayLike):
         """
         Performs the inverse transformation by multiplying by the standard deviations and adding the means.
         :param X: A list of lists of floats.
