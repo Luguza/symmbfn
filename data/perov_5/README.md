@@ -45,6 +45,3 @@ Please consider citing the following two papers:
   publisher={Royal Society of Chemistry}
 }
 ```
-
-
-

@@ -1,43 +1,34 @@
 from __future__ import annotations
 
+import copy
+import warnings
+
 import numpy as np
 import numpy.typing as npt
 import pandas as pd
-import networkx as nx
-import torch
-import copy
-import itertools
 import scipy
-
-from pymatgen.core.structure import Structure
-from pymatgen.core.lattice import Lattice
-from pymatgen.analysis.graphs import StructureGraph
+import torch
 from pymatgen.analysis import local_env
+from pymatgen.analysis.graphs import StructureGraph
+from pymatgen.core.lattice import Lattice
+from pymatgen.core.structure import Structure
+from sklearn.metrics import accuracy_score, precision_score, recall_score
 from torch_geometric.data import Batch
 
-from networkx.algorithms.components import is_connected
-
-from sklearn.metrics import accuracy_score, recall_score, precision_score
-
-import warnings
 warnings.filterwarnings("ignore")
-#from torch_scatter import segment_coo, segment_csr
-
-from p_tqdm import p_umap
-
-from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
-
-#from pyxtal.symmetry import Group
-from pyxtal import pyxtal
-
-from pathos.pools import ProcessPool as Pool
-# from multiprocessing import Pool
-from tqdm import tqdm 
-from functools import partial 
+# from torch_scatter import segment_coo, segment_csr
 
 import faulthandler
-faulthandler.enable()
 
+from p_tqdm import p_umap
+from pymatgen.symmetry.analyzer import SpacegroupAnalyzer
+
+# from pyxtal.symmetry import Group
+from pyxtal import pyxtal
+
+# from multiprocessing import Pool
+
+faulthandler.enable()
 
 
 # Tensor of unit cells. Assumes 27 cells in -1, 0, 1 offsets in the x and y dimensions
@@ -74,6 +65,7 @@ OFFSET_LIST = [
 
 EPSILON = 1e-5
 
+# fmt: off
 chemical_symbols = [
     # 0
     'X',
@@ -98,7 +90,9 @@ chemical_symbols = [
     'Fr', 'Ra', 'Ac', 'Th', 'Pa', 'U', 'Np', 'Pu', 'Am', 'Cm', 'Bk',
     'Cf', 'Es', 'Fm', 'Md', 'No', 'Lr',
     'Rf', 'Db', 'Sg', 'Bh', 'Hs', 'Mt', 'Ds', 'Rg', 'Cn', 'Nh', 'Fl', 'Mc',
-    'Lv', 'Ts', 'Og']
+    'Lv', 'Ts', 'Og',
+]
+# fmt: on
 
 B_MATRICES = np.zeros((6, 3, 3))
 B_MATRICES[0, 0, 1] = B_MATRICES[0, 1, 0] = 1
@@ -108,20 +102,26 @@ B_MATRICES[3, 0, 0] = 1
 B_MATRICES[3, 1, 1] = -1
 B_MATRICES[4, 0, 0] = B_MATRICES[4, 1, 1] = 1
 B_MATRICES[4, 2, 2] = -2
-B_MATRICES[5, 0, 0] =  B_MATRICES[5, 1, 1]  = B_MATRICES[5, 2, 2]  = 1
+B_MATRICES[5, 0, 0] = B_MATRICES[5, 1, 1] = B_MATRICES[5, 2, 2] = 1
 
 CrystalNN = local_env.CrystalNN(
-    distance_cutoffs=None, x_diff_weight=-1, porous_adjustment=False)
+    distance_cutoffs=None, x_diff_weight=-1, porous_adjustment=False
+)
+
 
 def frobenius_prod(A: npt.NDArray[np.float64], B: npt.NDArray[np.float64]):
     return np.trace(A.T @ B)
+
 
 def lattice_to_ks(L: npt.NDArray[np.float64]):
     ks = np.zeros(6)
     S = scipy.linalg.logm(L)
     for i in range(6):
-        ks[i] = frobenius_prod(S, B_MATRICES[i]) / frobenius_prod(B_MATRICES[i], B_MATRICES[i])
+        ks[i] = frobenius_prod(S, B_MATRICES[i]) / frobenius_prod(
+            B_MATRICES[i], B_MATRICES[i]
+        )
     return ks
+
 
 def lattice_from_ks(ks: torch.Tensor):
     ks = ks.reshape(6, 1, 1)
@@ -129,36 +129,39 @@ def lattice_from_ks(ks: torch.Tensor):
     L = scipy.linalg.expm(S)
     return torch.tensor(L)
 
+
 def sg_to_ks_mask(sg: torch.Tensor):
     n_lattices = sg.shape[0]
     ks_mask = torch.ones((n_lattices, 6)).to(sg.device)
     ks_add = torch.zeros((n_lattices, 6)).to(sg.device)
     triclinic_mask = (sg > 0) & (sg <= 2)
 
-    monoclinic_mask  = (sg >= 3) & (sg <= 15)
+    monoclinic_mask = (sg >= 3) & (sg <= 15)
     ks_mask[monoclinic_mask, 0] = ks_mask[monoclinic_mask, 2] = 0
 
     orthorhombic_mask = (sg >= 16) & (sg <= 74)
-    ks_mask[orthorhombic_mask, 0:3] =  0
+    ks_mask[orthorhombic_mask, 0:3] = 0
 
     tetragonal_mask = (sg >= 75) & (sg <= 142)
     ks_mask[tetragonal_mask, 0:4] = 0
 
     hexagonal_mask = (sg >= 143) & (sg <= 194)
     ks_mask[hexagonal_mask, 0:4] = 0
-    ks_add[hexagonal_mask, 0] = -np.log(3)/4
+    ks_add[hexagonal_mask, 0] = -np.log(3) / 4
 
     cubic_mask = (sg >= 195) & (sg <= 230)
     ks_mask[cubic_mask, 0:5] = 0
 
     return ks_mask, ks_add
 
+
 def mask_ks(ks: torch.Tensor, ks_mask: torch.Tensor, ks_add: torch.Tensor):
     return ks * ks_mask + ks_add
 
+
 def build_crystal(crystal_str: str, niggli: bool = True, primitive: bool = False):
     """Build crystal from cif string."""
-    crystal = Structure.from_str(crystal_str, fmt='cif')
+    crystal = Structure.from_str(crystal_str, fmt="cif")
     if primitive:
         crystal = crystal.get_primitive_structure()
 
@@ -174,6 +177,7 @@ def build_crystal(crystal_str: str, niggli: bool = True, primitive: bool = False
     # match is gaurantteed because cif only uses lattice params & frac_coords
     # assert canonical_crystal.matches(crystal)
     return canonical_crystal
+
 
 def refine_spacegroup(crystal: Structure, tol: float = 0.01):
     spga = SpacegroupAnalyzer(crystal, symprec=tol)
@@ -191,7 +195,7 @@ def refine_spacegroup(crystal: Structure, tol: float = 0.01):
 def get_symmetry_info(crystal: Structure, tol: float = 0.01):
     spga = SpacegroupAnalyzer(crystal, symprec=tol)
     crystal = spga.get_refined_structure()
-    ori_crystal =Structure(
+    ori_crystal = Structure(
         lattice=Lattice.from_parameters(*crystal.lattice.parameters),
         species=crystal.species,
         coords=crystal.frac_coords,
@@ -207,7 +211,7 @@ def get_symmetry_info(crystal: Structure, tol: float = 0.01):
     anchors = []
     matrices = []
     coords = []
-    site_syms =[]
+    site_syms = []
     for site in c.atom_sites:
         specie = site.specie
         anchor = len(matrices)
@@ -217,24 +221,24 @@ def get_symmetry_info(crystal: Structure, tol: float = 0.01):
         coords.append(coord)
         site_syms.append(sym)
         for syms in site.wp:
-            #species.append(specie)
+            # species.append(specie)
             matrices.append(syms.affine_matrix)
-            #coords.append(syms.operate(coord))
+            # coords.append(syms.operate(coord))
             anchors.append(anchor)
     species = np.array(species)
     num_atoms = species.shape[0]
     anchors = np.array(anchors)
     matrices = np.array(matrices)
-    coords = np.array(coords) % 1.
+    coords = np.array(coords) % 1.0
     site_syms = np.array(site_syms)
     sym_info = {
-        'anchors':anchors,
-        'wyckoff_ops':matrices,
-        'spacegroup':space_group,
-        'asym_species':species,
-        'asym_coords':coords,
-        'asym_num_atoms': num_atoms,
-        'site_syms':site_syms,
+        "anchors": anchors,
+        "wyckoff_ops": matrices,
+        "spacegroup": space_group,
+        "asym_species": species,
+        "asym_coords": coords,
+        "asym_num_atoms": num_atoms,
+        "site_syms": site_syms,
     }
     crystal = Structure(
         lattice=Lattice.from_parameters(*np.array(c.lattice.get_para(degree=True))),
@@ -244,19 +248,24 @@ def get_symmetry_info(crystal: Structure, tol: float = 0.01):
     )
     return ori_crystal, sym_info
 
-def build_crystal_graph(crystal: Structure, graph_method: str = 'crystalnn'):
-    """
-    """
 
-    if graph_method == 'crystalnn':
+def build_crystal_graph(crystal: Structure, graph_method: str = "crystalnn"):
+    """ """
+
+    if graph_method == "crystalnn":
         try:
-            crystal_graph = StructureGraph.with_local_env_strategy(
-                crystal, CrystalNN)
+            crystal_graph = StructureGraph.with_local_env_strategy(crystal, CrystalNN)
         except:
-            crystalNN_tmp = local_env.CrystalNN(distance_cutoffs=None, x_diff_weight=-1, porous_adjustment=False, search_cutoff=10) #10 for carbon and perov
+            crystalNN_tmp = local_env.CrystalNN(
+                distance_cutoffs=None,
+                x_diff_weight=-1,
+                porous_adjustment=False,
+                search_cutoff=10,
+            )  # 10 for carbon and perov
             crystal_graph = StructureGraph.with_local_env_strategy(
-                crystal, crystalNN_tmp) 
-    elif graph_method == 'none':
+                crystal, crystalNN_tmp
+            )
+    elif graph_method == "none":
         pass
     else:
         raise NotImplementedError
@@ -267,12 +276,13 @@ def build_crystal_graph(crystal: Structure, graph_method: str = 'crystalnn'):
     lengths = lattice_parameters[:3]
     angles = lattice_parameters[3:]
     ks = lattice_to_ks(crystal.lattice.matrix)
-    assert np.allclose(crystal.lattice.matrix,
-                       lattice_params_to_matrix(*lengths, *angles))
+    assert np.allclose(
+        crystal.lattice.matrix, lattice_params_to_matrix(*lengths, *angles)
+    )
 
     edge_indices, to_jimages = [], []
-    if graph_method != 'none':
-        for i, j, to_jimage in crystal_graph.graph.edges(data='to_jimage'):
+    if graph_method != "none":
+        for i, j, to_jimage in crystal_graph.graph.edges(data="to_jimage"):
             edge_indices.append([j, i])
             to_jimages.append(to_jimage)
             edge_indices.append([i, j])
@@ -284,8 +294,18 @@ def build_crystal_graph(crystal: Structure, graph_method: str = 'crystalnn'):
     to_jimages = np.array(to_jimages)
     num_atoms = atom_types.shape[0]
 
-    return frac_coords, atom_types, lengths, angles, ks, edge_indices, to_jimages, num_atoms
-    
+    return (
+        frac_coords,
+        atom_types,
+        lengths,
+        angles,
+        ks,
+        edge_indices,
+        to_jimages,
+        num_atoms,
+    )
+
+
 def abs_cap(val: float, max_abs_val: float = 1):
     """
     Returns the value with its absolute value capped at max_abs_val.
@@ -301,7 +321,9 @@ def abs_cap(val: float, max_abs_val: float = 1):
     return max(min(val, max_abs_val), -max_abs_val)
 
 
-def lattice_params_to_matrix(a: float, b: float, c: float, alpha: float, beta: float, gamma: float):
+def lattice_params_to_matrix(
+    a: float, b: float, c: float, alpha: float, beta: float, gamma: float
+):
     """Converts lattice from abc, angles to matrix.
     https://github.com/materialsproject/pymatgen/blob/b789d74639aa851d7e5ee427a765d9fd5a8d1079/pymatgen/core/lattice.py#L311
     """
@@ -336,21 +358,33 @@ def lattice_params_to_matrix_torch(lengths: torch.Tensor, angles: torch.Tensor):
 
     val = (coses[:, 0] * coses[:, 1] - coses[:, 2]) / (sins[:, 0] * sins[:, 1])
     # Sometimes rounding errors result in values slightly > 1.
-    val = torch.clamp(val, -1., 1.)
+    val = torch.clamp(val, -1.0, 1.0)
     gamma_star = torch.arccos(val)
 
-    vector_a = torch.stack([
-        lengths[:, 0] * sins[:, 1],
-        torch.zeros(lengths.size(0), device=lengths.device),
-        lengths[:, 0] * coses[:, 1]], dim=1)
-    vector_b = torch.stack([
-        -lengths[:, 1] * sins[:, 0] * torch.cos(gamma_star),
-        lengths[:, 1] * sins[:, 0] * torch.sin(gamma_star),
-        lengths[:, 1] * coses[:, 0]], dim=1)
-    vector_c = torch.stack([
-        torch.zeros(lengths.size(0), device=lengths.device),
-        torch.zeros(lengths.size(0), device=lengths.device),
-        lengths[:, 2]], dim=1)
+    vector_a = torch.stack(
+        [
+            lengths[:, 0] * sins[:, 1],
+            torch.zeros(lengths.size(0), device=lengths.device),
+            lengths[:, 0] * coses[:, 1],
+        ],
+        dim=1,
+    )
+    vector_b = torch.stack(
+        [
+            -lengths[:, 1] * sins[:, 0] * torch.cos(gamma_star),
+            lengths[:, 1] * sins[:, 0] * torch.sin(gamma_star),
+            lengths[:, 1] * coses[:, 0],
+        ],
+        dim=1,
+    )
+    vector_c = torch.stack(
+        [
+            torch.zeros(lengths.size(0), device=lengths.device),
+            torch.zeros(lengths.size(0), device=lengths.device),
+            lengths[:, 2],
+        ],
+        dim=1,
+    )
 
     return torch.stack([vector_a, vector_b, vector_c], dim=1)
 
@@ -361,8 +395,9 @@ def compute_volume(batch_lattice: torch.Tensor):
     batch_lattice: (N, 3, 3)
     """
     vector_a, vector_b, vector_c = torch.unbind(batch_lattice, dim=1)
-    return torch.abs(torch.einsum('bi,bi->b', vector_a,
-                                  torch.cross(vector_b, vector_c, dim=1)))
+    return torch.abs(
+        torch.einsum("bi,bi->b", vector_a, torch.cross(vector_b, vector_c, dim=1))
+    )
 
 
 def lengths_angles_to_volume(lengths: torch.Tensor, angles: torch.Tensor):
@@ -371,28 +406,32 @@ def lengths_angles_to_volume(lengths: torch.Tensor, angles: torch.Tensor):
 
 
 def lattice_matrix_to_params(matrix: npt.NDArray[np.float64]):
-    lengths = np.sqrt(np.sum(matrix ** 2, axis=1)).tolist()
+    lengths = np.sqrt(np.sum(matrix**2, axis=1)).tolist()
 
     angles = np.zeros(3)
     for i in range(3):
         j = (i + 1) % 3
         k = (i + 2) % 3
-        angles[i] = abs_cap(np.dot(matrix[j], matrix[k]) /
-                            (lengths[j] * lengths[k]))
+        angles[i] = abs_cap(np.dot(matrix[j], matrix[k]) / (lengths[j] * lengths[k]))
     angles = np.arccos(angles) * 180.0 / np.pi
     a, b, c = lengths
     alpha, beta, gamma = angles
     return a, b, c, alpha, beta, gamma
 
+
 def lattices_to_params_shape(lattices: torch.Tensor):
 
-    lengths = torch.sqrt(torch.sum(lattices ** 2, dim=-1))
+    lengths = torch.sqrt(torch.sum(lattices**2, dim=-1))
     angles = torch.zeros_like(lengths)
     for i in range(3):
         j = (i + 1) % 3
         k = (i + 2) % 3
-        angles[...,i] = torch.clamp(torch.sum(lattices[...,j,:] * lattices[...,k,:], dim = -1) /
-                            (lengths[...,j] * lengths[...,k]), -1., 1.)
+        angles[..., i] = torch.clamp(
+            torch.sum(lattices[..., j, :] * lattices[..., k, :], dim=-1)
+            / (lengths[..., j] * lengths[..., k]),
+            -1.0,
+            1.0,
+        )
     angles = torch.arccos(angles) * 180.0 / np.pi
 
     return lengths, angles
@@ -404,14 +443,14 @@ def frac_to_cart_coords(
     angles: torch.Tensor,
     num_atoms: torch.Tensor,
     regularized: bool = True,
-    lattices: torch.Tensor | None = None
+    lattices: torch.Tensor | None = None,
 ):
     if regularized:
-        frac_coords = frac_coords % 1.
+        frac_coords = frac_coords % 1.0
     if lattices is None:
         lattices = lattice_params_to_matrix_torch(lengths, angles)
     lattice_nodes = torch.repeat_interleave(lattices, num_atoms, dim=0)
-    pos = torch.einsum('bi,bij->bj', frac_coords, lattice_nodes)  # cart coords
+    pos = torch.einsum("bi,bij->bj", frac_coords, lattice_nodes)  # cart coords
 
     return pos
 
@@ -421,15 +460,15 @@ def cart_to_frac_coords(
     lengths: torch.Tensor,
     angles: torch.Tensor,
     num_atoms: torch.Tensor,
-    regularized: bool = True
+    regularized: bool = True,
 ):
     lattice = lattice_params_to_matrix_torch(lengths, angles)
     # use pinv in case the predicted lattice is not rank 3
     inv_lattice = torch.linalg.pinv(lattice)
     inv_lattice_nodes = torch.repeat_interleave(inv_lattice, num_atoms, dim=0)
-    frac_coords = torch.einsum('bi,bij->bj', cart_coords, inv_lattice_nodes)
+    frac_coords = torch.einsum("bi,bij->bj", cart_coords, inv_lattice_nodes)
     if regularized:
-        frac_coords = frac_coords % 1.
+        frac_coords = frac_coords % 1.0
     return frac_coords
 
 
@@ -444,7 +483,7 @@ def get_pbc_distances(
     coord_is_cart: bool = False,
     return_offsets: bool = False,
     return_distance_vec: bool = False,
-    lattices: torch.Tensor | None = None
+    lattices: torch.Tensor | None = None,
 ):
     if lattices is None:
         lattices = lattice_params_to_matrix_torch(lengths, angles)
@@ -453,7 +492,7 @@ def get_pbc_distances(
         pos = coords
     else:
         lattice_nodes = torch.repeat_interleave(lattices, num_atoms, dim=0)
-        pos = torch.einsum('bi,bij->bj', coords, lattice_nodes)  # cart coords
+        pos = torch.einsum("bi,bij->bj", coords, lattice_nodes)  # cart coords
 
     j_index, i_index = edge_index
 
@@ -461,7 +500,7 @@ def get_pbc_distances(
 
     # correct for pbc
     lattice_edges = torch.repeat_interleave(lattices, num_bonds, dim=0)
-    offsets = torch.einsum('bi,bij->bj', to_jimages.float(), lattice_edges)
+    offsets = torch.einsum("bi,bij->bj", to_jimages.float(), lattice_edges)
     distance_vectors += offsets
 
     # compute distances
@@ -481,12 +520,22 @@ def get_pbc_distances(
     return out
 
 
-def radius_graph_pbc_wrapper(data: Batch, radius: float, max_num_neighbors_threshold: int, device: torch.device):
+def radius_graph_pbc_wrapper(
+    data: Batch, radius: float, max_num_neighbors_threshold: int, device: torch.device
+):
     cart_coords = frac_to_cart_coords(
-        data.frac_coords, data.lengths, data.angles, data.num_atoms)
+        data.frac_coords, data.lengths, data.angles, data.num_atoms
+    )
     return radius_graph_pbc(
-        cart_coords, data.lengths, data.angles, data.num_atoms, radius,
-        max_num_neighbors_threshold, device)
+        cart_coords,
+        data.lengths,
+        data.angles,
+        data.num_atoms,
+        radius,
+        max_num_neighbors_threshold,
+        device,
+    )
+
 
 def repeat_blocks(
     sizes: torch.Tensor,
@@ -556,9 +605,7 @@ def repeat_blocks(
         insert_dummy = False
 
     # Get repeats for each group using group lengths/sizes
-    r1 = torch.repeat_interleave(
-        torch.arange(len(sizes), device=sizes.device), repeats
-    )
+    r1 = torch.repeat_interleave(torch.arange(len(sizes), device=sizes.device), repeats)
 
     # Get total size of output array, as needed to initialize output indexing array
     N = (sizes * repeats).sum()
@@ -582,9 +629,7 @@ def repeat_blocks(
 
         # Add block increments
         if isinstance(block_inc, torch.Tensor):
-            insert_val += segment_csr(
-                block_inc[: r1[-1]], indptr, reduce="sum"
-            )
+            insert_val += segment_csr(block_inc[: r1[-1]], indptr, reduce="sum")
         else:
             insert_val += block_inc * (indptr[1:] - indptr[:-1])
             if insert_dummy:
@@ -633,9 +678,17 @@ def repeat_blocks(
     return res
 
 
+def radius_graph_pbc(
+    pos: torch.Tensor,
+    lengths: torch.Tensor | None,
+    angles: torch.Tensor | None,
+    natoms: torch.Tensor,
+    radius: float,
+    max_num_neighbors_threshold: int | None,
+    device: torch.device,
+    lattices: torch.Tensor | None = None,
+):
 
-def radius_graph_pbc(pos: torch.Tensor, lengths: torch.Tensor | None, angles: torch.Tensor | None, natoms: torch.Tensor, radius: float, max_num_neighbors_threshold: int | None, device: torch.device, lattices: torch.Tensor | None = None):
-    
     # device = pos.device
     batch_size = len(natoms)
     if lattices is None:
@@ -645,19 +698,14 @@ def radius_graph_pbc(pos: torch.Tensor, lengths: torch.Tensor | None, angles: to
     # position of the atoms
     atom_pos = pos
 
-
     # Before computing the pairwise distances between atoms, first create a list of atom indices to compare for the entire batch
     num_atoms_per_image = natoms
     num_atoms_per_image_sqr = (num_atoms_per_image**2).long()
 
     # index offset between images
-    index_offset = (
-        torch.cumsum(num_atoms_per_image, dim=0) - num_atoms_per_image
-    )
+    index_offset = torch.cumsum(num_atoms_per_image, dim=0) - num_atoms_per_image
 
-    index_offset_expand = torch.repeat_interleave(
-        index_offset, num_atoms_per_image_sqr
-    )
+    index_offset_expand = torch.repeat_interleave(index_offset, num_atoms_per_image_sqr)
     num_atoms_per_image_expand = torch.repeat_interleave(
         num_atoms_per_image, num_atoms_per_image_sqr
     )
@@ -674,20 +722,14 @@ def radius_graph_pbc(pos: torch.Tensor, lengths: torch.Tensor | None, angles: to
     index_sqr_offset = torch.repeat_interleave(
         index_sqr_offset, num_atoms_per_image_sqr
     )
-    atom_count_sqr = (
-        torch.arange(num_atom_pairs, device=device) - index_sqr_offset
-    )
+    atom_count_sqr = torch.arange(num_atom_pairs, device=device) - index_sqr_offset
 
     # Compute the indices for the pairs of atoms (using division and mod)
     # If the systems get too large this apporach could run into numerical precision issues
     index1 = (
-        torch.div(
-            atom_count_sqr, num_atoms_per_image_expand, rounding_mode="floor"
-        )
+        torch.div(atom_count_sqr, num_atoms_per_image_expand, rounding_mode="floor")
     ) + index_offset_expand
-    index2 = (
-        atom_count_sqr % num_atoms_per_image_expand
-    ) + index_offset_expand
+    index2 = (atom_count_sqr % num_atoms_per_image_expand) + index_offset_expand
     # Get the positions for each atom
     pos1 = torch.index_select(atom_pos, 0, index1)
     pos2 = torch.index_select(atom_pos, 0, index2)
@@ -701,44 +743,43 @@ def radius_graph_pbc(pos: torch.Tensor, lengths: torch.Tensor | None, angles: to
     cross_a2a3 = torch.cross(cell[:, 1], cell[:, 2], dim=-1)
     cell_vol = torch.sum(cell[:, 0] * cross_a2a3, dim=-1, keepdim=True)
     inv_min_dist_a1 = torch.norm(cross_a2a3 / cell_vol, p=2, dim=-1)
-    min_dist_a1 = (1 / inv_min_dist_a1).reshape(-1,1)
+    min_dist_a1 = (1 / inv_min_dist_a1).reshape(-1, 1)
 
     cross_a3a1 = torch.cross(cell[:, 2], cell[:, 0], dim=-1)
     inv_min_dist_a2 = torch.norm(cross_a3a1 / cell_vol, p=2, dim=-1)
-    min_dist_a2 = (1 / inv_min_dist_a2).reshape(-1,1)
-    
+    min_dist_a2 = (1 / inv_min_dist_a2).reshape(-1, 1)
+
     cross_a1a2 = torch.cross(cell[:, 0], cell[:, 1], dim=-1)
     inv_min_dist_a3 = torch.norm(cross_a1a2 / cell_vol, p=2, dim=-1)
-    min_dist_a3 = (1 / inv_min_dist_a3).reshape(-1,1)
-    
+    min_dist_a3 = (1 / inv_min_dist_a3).reshape(-1, 1)
+
     # Take the max over all images for uniformity. This is essentially padding.
     # Note that this can significantly increase the number of computed distances
     # if the required repetitions are very different between images
     # (which they usually are). Changing this to sparse (scatter) operations
     # might be worth the effort if this function becomes a bottleneck.
     max_rep = torch.ones(3, dtype=torch.long, device=device)
-    min_dist = torch.cat([min_dist_a1, min_dist_a2, min_dist_a3], dim=-1) # N_graphs * 3
-#     reps = torch.cat([rep_a1.reshape(-1,1), rep_a2.reshape(-1,1), rep_a3.reshape(-1,1)], dim=1) # N_graphs * 3
-    
+    min_dist = torch.cat(
+        [min_dist_a1, min_dist_a2, min_dist_a3], dim=-1
+    )  # N_graphs * 3
+    #     reps = torch.cat([rep_a1.reshape(-1,1), rep_a2.reshape(-1,1), rep_a3.reshape(-1,1)], dim=1) # N_graphs * 3
+
     unit_cell_all = []
     num_cells_all = []
 
     # Tensor of unit cells
     cells_per_dim = [
-        torch.arange(-rep, rep + 1, device=device, dtype=torch.float)
-        for rep in max_rep
+        torch.arange(-rep, rep + 1, device=device, dtype=torch.float) for rep in max_rep
     ]
-    
-    unit_cell = torch.cat([_.reshape(-1,1) for _ in torch.meshgrid(cells_per_dim)], dim=-1)
-    
+
+    unit_cell = torch.cat(
+        [_.reshape(-1, 1) for _ in torch.meshgrid(cells_per_dim)], dim=-1
+    )
+
     num_cells = len(unit_cell)
-    unit_cell_per_atom = unit_cell.view(1, num_cells, 3).repeat(
-        len(index2), 1, 1
-    )
+    unit_cell_per_atom = unit_cell.view(1, num_cells, 3).repeat(len(index2), 1, 1)
     unit_cell = torch.transpose(unit_cell, 0, 1)
-    unit_cell_batch = unit_cell.view(1, 3, num_cells).expand(
-        batch_size, -1, -1
-    )
+    unit_cell_batch = unit_cell.view(1, 3, num_cells).expand(batch_size, -1, -1)
 
     # Compute the x, y, z positional offsets for each cell in each image
     data_cell = torch.transpose(cell, 1, 2)
@@ -755,21 +796,22 @@ def radius_graph_pbc(pos: torch.Tensor, lengths: torch.Tensor | None, angles: to
     # Add the PBC offsets for the second atom
     pos2 = pos2 + pbc_offsets_per_atom
 
-#     # Compute the squared distance between atoms
+    #     # Compute the squared distance between atoms
     atom_distance_sqr = torch.sum((pos1 - pos2) ** 2, dim=1)
     atom_distance_sqr = atom_distance_sqr.view(-1)
 
     # Remove pairs that are too far apart
-    
-    
-    radius_real = (min_dist.min(dim=-1)[0] + 0.01)#.clamp(max=radius)
-    
-    radius_real = torch.repeat_interleave(radius_real, num_atoms_per_image_sqr * num_cells)
+
+    radius_real = min_dist.min(dim=-1)[0] + 0.01  # .clamp(max=radius)
+
+    radius_real = torch.repeat_interleave(
+        radius_real, num_atoms_per_image_sqr * num_cells
+    )
 
     # print(min_dist.min(dim=-1)[0])
-    
+
     # radius_real = radius
-    
+
     mask_within_radius = torch.le(atom_distance_sqr, radius_real * radius_real)
     # Remove pairs with the same atoms (distance = 0.0)
     mask_not_same = torch.gt(atom_distance_sqr, 0.0001)
@@ -781,9 +823,8 @@ def radius_graph_pbc(pos: torch.Tensor, lengths: torch.Tensor | None, angles: to
     )
     unit_cell = unit_cell.view(-1, 3)
     atom_distance_sqr = torch.masked_select(atom_distance_sqr, mask)
-    
-    if max_num_neighbors_threshold is not None:
 
+    if max_num_neighbors_threshold is not None:
         mask_num_neighbors, num_neighbors_image = get_max_neighbors_mask(
             natoms=natoms,
             index=index1,
@@ -799,15 +840,13 @@ def radius_graph_pbc(pos: torch.Tensor, lengths: torch.Tensor | None, angles: to
                 unit_cell.view(-1, 3), mask_num_neighbors.view(-1, 1).expand(-1, 3)
             )
             unit_cell = unit_cell.view(-1, 3)
-            
+
     else:
         ones = index1.new_ones(1).expand_as(index1)
         num_neighbors = segment_coo(ones, index1, dim_size=natoms.sum())
 
         # Get number of (thresholded) neighbors per image
-        image_indptr = torch.zeros(
-            natoms.shape[0] + 1, device=device, dtype=torch.long
-        )
+        image_indptr = torch.zeros(natoms.shape[0] + 1, device=device, dtype=torch.long)
         image_indptr[1:] = torch.cumsum(natoms, dim=0)
         num_neighbors_image = segment_csr(num_neighbors, image_indptr)
 
@@ -817,7 +856,10 @@ def radius_graph_pbc(pos: torch.Tensor, lengths: torch.Tensor | None, angles: to
 
 
 def get_max_neighbors_mask(
-    natoms: torch.Tensor, index: torch.Tensor, atom_distance: torch.Tensor, max_num_neighbors_threshold: int
+    natoms: torch.Tensor,
+    index: torch.Tensor,
+    atom_distance: torch.Tensor,
+    max_num_neighbors_threshold: int,
 ):
     """
     Give a mask that filters out edges so that each atom has at most
@@ -832,14 +874,10 @@ def get_max_neighbors_mask(
     ones = index.new_ones(1).expand_as(index)
     num_neighbors = segment_coo(ones, index, dim_size=num_atoms)
     max_num_neighbors = num_neighbors.max()
-    num_neighbors_thresholded = num_neighbors.clamp(
-        max=max_num_neighbors_threshold
-    )
+    num_neighbors_thresholded = num_neighbors.clamp(max=max_num_neighbors_threshold)
 
     # Get number of (thresholded) neighbors per image
-    image_indptr = torch.zeros(
-        natoms.shape[0] + 1, device=device, dtype=torch.long
-    )
+    image_indptr = torch.zeros(natoms.shape[0] + 1, device=device, dtype=torch.long)
     image_indptr[1:] = torch.cumsum(natoms, dim=0)
     num_neighbors_image = segment_csr(num_neighbors_thresholded, image_indptr)
 
@@ -848,16 +886,14 @@ def get_max_neighbors_mask(
         max_num_neighbors <= max_num_neighbors_threshold
         or max_num_neighbors_threshold <= 0
     ):
-        mask_num_neighbors = torch.tensor(
-            [True], dtype=bool, device=device
-        ).expand_as(index)
+        mask_num_neighbors = torch.tensor([True], dtype=bool, device=device).expand_as(
+            index
+        )
         return mask_num_neighbors, num_neighbors_image
 
     # Create a tensor of size [num_atoms, max_num_neighbors] to sort the distances of the neighbors.
     # Fill with infinity so we can easily remove unused distances later.
-    distance_sort = torch.full(
-        [num_atoms * max_num_neighbors], np.inf, device=device
-    )
+    distance_sort = torch.full([num_atoms * max_num_neighbors], np.inf, device=device)
 
     # Create an index map to map distances from atom_distance to distance_sort
     # index_sort_map assumes index to be sorted
@@ -876,23 +912,26 @@ def get_max_neighbors_mask(
     # Sort neighboring atoms based on distance
     distance_sort, index_sort = torch.sort(distance_sort, dim=1)
     # Select the max_num_neighbors_threshold neighbors that are closest
-    distance_real_cutoff = distance_sort[:,max_num_neighbors_threshold].reshape(-1,1).expand(-1,max_num_neighbors) + 0.01
-    
+    distance_real_cutoff = (
+        distance_sort[:, max_num_neighbors_threshold]
+        .reshape(-1, 1)
+        .expand(-1, max_num_neighbors)
+        + 0.01
+    )
+
     mask_distance = distance_sort < distance_real_cutoff
-    
+
     index_sort = index_sort + index_neighbor_offset.view(-1, 1).expand(
         -1, max_num_neighbors
     )
-    
-    
+
     # Remove "unused pairs" with infinite distances
     mask_finite = torch.isfinite(distance_sort)
-#     index_sort = torch.masked_select(index_sort, mask_finite)
+    #     index_sort = torch.masked_select(index_sort, mask_finite)
     index_sort = torch.masked_select(index_sort, mask_finite & mask_distance)
-    
+
     num_neighbor_per_node = (mask_finite & mask_distance).sum(dim=-1)
     num_neighbors_image = segment_csr(num_neighbor_per_node, image_indptr)
-    
 
     # At this point index_sort contains the index into index of the
     # closest max_num_neighbors_threshold neighbors per atom
@@ -903,9 +942,16 @@ def get_max_neighbors_mask(
     return mask_num_neighbors, num_neighbors_image
 
 
-def radius_graph_pbc_(cart_coords: torch.Tensor, lengths: torch.Tensor, angles: torch.Tensor, num_atoms: torch.Tensor,
-                     radius: float, max_num_neighbors_threshold: int, device: torch.device,
-                     topk_per_pair: torch.Tensor | None = None):
+def radius_graph_pbc_(
+    cart_coords: torch.Tensor,
+    lengths: torch.Tensor,
+    angles: torch.Tensor,
+    num_atoms: torch.Tensor,
+    radius: float,
+    max_num_neighbors_threshold: int,
+    device: torch.device,
+    topk_per_pair: torch.Tensor | None = None,
+):
     """Computes pbc graph edges under pbc.
 
     topk_per_pair: (num_atom_pairs,), select topk edges per atom pair
@@ -919,16 +965,12 @@ def radius_graph_pbc_(cart_coords: torch.Tensor, lengths: torch.Tensor, angles: 
 
     # Before computing the pairwise distances between atoms, first create a list of atom indices to compare for the entire batch
     num_atoms_per_image = num_atoms
-    num_atoms_per_image_sqr = (num_atoms_per_image ** 2).long()
+    num_atoms_per_image_sqr = (num_atoms_per_image**2).long()
 
     # index offset between images
-    index_offset = (
-        torch.cumsum(num_atoms_per_image, dim=0) - num_atoms_per_image
-    )
+    index_offset = torch.cumsum(num_atoms_per_image, dim=0) - num_atoms_per_image
 
-    index_offset_expand = torch.repeat_interleave(
-        index_offset, num_atoms_per_image_sqr
-    )
+    index_offset_expand = torch.repeat_interleave(index_offset, num_atoms_per_image_sqr)
     num_atoms_per_image_expand = torch.repeat_interleave(
         num_atoms_per_image, num_atoms_per_image_sqr
     )
@@ -945,31 +987,21 @@ def radius_graph_pbc_(cart_coords: torch.Tensor, lengths: torch.Tensor, angles: 
     index_sqr_offset = torch.repeat_interleave(
         index_sqr_offset, num_atoms_per_image_sqr
     )
-    atom_count_sqr = (
-        torch.arange(num_atom_pairs, device=device) - index_sqr_offset
-    )
+    atom_count_sqr = torch.arange(num_atom_pairs, device=device) - index_sqr_offset
 
     # Compute the indices for the pairs of atoms (using division and mod)
     # If the systems get too large this apporach could run into numerical precision issues
-    index1 = (
-        (atom_count_sqr // num_atoms_per_image_expand)
-    ).long() + index_offset_expand
-    index2 = (
-        atom_count_sqr % num_atoms_per_image_expand
-    ).long() + index_offset_expand
+    index1 = (atom_count_sqr // num_atoms_per_image_expand).long() + index_offset_expand
+    index2 = (atom_count_sqr % num_atoms_per_image_expand).long() + index_offset_expand
     # Get the positions for each atom
     pos1 = torch.index_select(atom_pos, 0, index1)
     pos2 = torch.index_select(atom_pos, 0, index2)
 
     unit_cell = torch.tensor(OFFSET_LIST, device=device).float()
     num_cells = len(unit_cell)
-    unit_cell_per_atom = unit_cell.view(1, num_cells, 3).repeat(
-        len(index2), 1, 1
-    )
+    unit_cell_per_atom = unit_cell.view(1, num_cells, 3).repeat(len(index2), 1, 1)
     unit_cell = torch.transpose(unit_cell, 0, 1)
-    unit_cell_batch = unit_cell.view(1, 3, num_cells).expand(
-        batch_size, -1, -1
-    )
+    unit_cell_batch = unit_cell.view(1, 3, num_cells).expand(batch_size, -1, -1)
 
     # lattice matrix
     lattice = lattice_params_to_matrix_torch(lengths, angles)
@@ -997,15 +1029,17 @@ def radius_graph_pbc_(cart_coords: torch.Tensor, lengths: torch.Tensor, angles: 
         atom_distance_sqr_sort_index = torch.argsort(atom_distance_sqr, dim=1)
         assert atom_distance_sqr_sort_index.size() == (num_atom_pairs, num_cells)
         atom_distance_sqr_sort_index = (
-            atom_distance_sqr_sort_index +
-            torch.arange(num_atom_pairs, device=device)[:, None] * num_cells).view(-1)
-        topk_mask = (torch.arange(num_cells, device=device)[None, :] <
-                     topk_per_pair[:, None])
+            atom_distance_sqr_sort_index
+            + torch.arange(num_atom_pairs, device=device)[:, None] * num_cells
+        ).view(-1)
+        topk_mask = (
+            torch.arange(num_cells, device=device)[None, :] < topk_per_pair[:, None]
+        )
         topk_mask = topk_mask.view(-1)
         topk_indices = atom_distance_sqr_sort_index.masked_select(topk_mask)
 
         topk_mask = torch.zeros(num_atom_pairs * num_cells, device=device)
-        topk_mask.scatter_(0, topk_indices, 1.)
+        topk_mask.scatter_(0, topk_indices, 1.0)
         topk_mask = topk_mask.bool()
 
     atom_distance_sqr = atom_distance_sqr.view(-1)
@@ -1031,16 +1065,14 @@ def radius_graph_pbc_(cart_coords: torch.Tensor, lengths: torch.Tensor, angles: 
 
     # Compute neighbors per image
     _max_neighbors = copy.deepcopy(num_neighbors)
-    _max_neighbors[
-        _max_neighbors > max_num_neighbors_threshold
-    ] = max_num_neighbors_threshold
+    _max_neighbors[_max_neighbors > max_num_neighbors_threshold] = (
+        max_num_neighbors_threshold
+    )
     _num_neighbors = torch.zeros(len(cart_coords) + 1, device=device).long()
     _natoms = torch.zeros(num_atoms.shape[0] + 1, device=device).long()
     _num_neighbors[1:] = torch.cumsum(_max_neighbors, dim=0)
     _natoms[1:] = torch.cumsum(num_atoms, dim=0)
-    num_neighbors_image = (
-        _num_neighbors[_natoms[1:]] - _num_neighbors[_natoms[:-1]]
-    )
+    num_neighbors_image = _num_neighbors[_natoms[1:]] - _num_neighbors[_natoms[:-1]]
 
     # If max_num_neighbors is below the threshold, return early
     if (
@@ -1050,7 +1082,12 @@ def radius_graph_pbc_(cart_coords: torch.Tensor, lengths: torch.Tensor, angles: 
         if topk_per_pair is None:
             return torch.stack((index2, index1)), unit_cell, num_neighbors_image
         else:
-            return torch.stack((index2, index1)), unit_cell, num_neighbors_image, topk_mask
+            return (
+                torch.stack((index2, index1)),
+                unit_cell,
+                num_neighbors_image,
+                topk_mask,
+            )
 
     atom_distance_sqr = torch.masked_select(atom_distance_sqr, mask)
 
@@ -1111,9 +1148,16 @@ def radius_graph_pbc_(cart_coords: torch.Tensor, lengths: torch.Tensor, angles: 
         return edge_index, unit_cell, num_neighbors_image, topk_mask
 
 
-def min_distance_sqr_pbc(cart_coords1: torch.Tensor, cart_coords2: torch.Tensor, lengths: torch.Tensor, angles: torch.Tensor,
-                         num_atoms: torch.Tensor, device: torch.device, return_vector: bool = False,
-                         return_to_jimages: bool = False):
+def min_distance_sqr_pbc(
+    cart_coords1: torch.Tensor,
+    cart_coords2: torch.Tensor,
+    lengths: torch.Tensor,
+    angles: torch.Tensor,
+    num_atoms: torch.Tensor,
+    device: torch.device,
+    return_vector: bool = False,
+    return_to_jimages: bool = False,
+):
     """Compute the pbc distance between atoms in cart_coords1 and cart_coords2.
     This function assumes that cart_coords1 and cart_coords2 have the same number of atoms
     in each data point.
@@ -1133,13 +1177,9 @@ def min_distance_sqr_pbc(cart_coords1: torch.Tensor, cart_coords2: torch.Tensor,
 
     unit_cell = torch.tensor(OFFSET_LIST, device=device).float()
     num_cells = len(unit_cell)
-    unit_cell_per_atom = unit_cell.view(1, num_cells, 3).repeat(
-        len(cart_coords2), 1, 1
-    )
+    unit_cell_per_atom = unit_cell.view(1, num_cells, 3).repeat(len(cart_coords2), 1, 1)
     unit_cell = torch.transpose(unit_cell, 0, 1)
-    unit_cell_batch = unit_cell.view(1, 3, num_cells).expand(
-        batch_size, -1, -1
-    )
+    unit_cell_batch = unit_cell.view(1, 3, num_cells).expand(batch_size, -1, -1)
 
     # lattice matrix
     lattice = lattice_params_to_matrix_torch(lengths, angles)
@@ -1147,9 +1187,7 @@ def min_distance_sqr_pbc(cart_coords1: torch.Tensor, cart_coords2: torch.Tensor,
     # Compute the x, y, z positional offsets for each cell in each image
     data_cell = torch.transpose(lattice, 1, 2)
     pbc_offsets = torch.bmm(data_cell, unit_cell_batch)
-    pbc_offsets_per_atom = torch.repeat_interleave(
-        pbc_offsets, num_atoms, dim=0
-    )
+    pbc_offsets_per_atom = torch.repeat_interleave(pbc_offsets, num_atoms, dim=0)
 
     # Expand the positions and indices for the 9 cells
     pos1 = pos1.view(-1, 3, 1).expand(-1, -1, num_cells)
@@ -1160,7 +1198,7 @@ def min_distance_sqr_pbc(cart_coords1: torch.Tensor, cart_coords2: torch.Tensor,
     # Compute the vector between atoms
     # shape (num_atom_squared_sum, 3, 27)
     atom_distance_vector = pos1 - pos2
-    atom_distance_sqr = torch.sum(atom_distance_vector ** 2, dim=1)
+    atom_distance_sqr = torch.sum(atom_distance_vector**2, dim=1)
 
     min_atom_distance_sqr, min_indices = atom_distance_sqr.min(dim=-1)
 
@@ -1170,7 +1208,8 @@ def min_distance_sqr_pbc(cart_coords1: torch.Tensor, cart_coords2: torch.Tensor,
         min_indices = min_indices[:, None, None].repeat([1, 3, 1])
 
         min_atom_distance_vector = torch.gather(
-            atom_distance_vector, 2, min_indices).squeeze(-1)
+            atom_distance_vector, 2, min_indices
+        ).squeeze(-1)
 
         return_list.append(min_atom_distance_vector)
 
@@ -1181,10 +1220,12 @@ def min_distance_sqr_pbc(cart_coords1: torch.Tensor, cart_coords2: torch.Tensor,
     return return_list[0] if len(return_list) == 1 else return_list
 
 
-class StandardScalerTorch(object):
+class StandardScalerTorch:
     """Normalizes the targets of a dataset."""
 
-    def __init__(self, means: torch.Tensor | None = None, stds: torch.Tensor | None = None):
+    def __init__(
+        self, means: torch.Tensor | None = None, stds: torch.Tensor | None = None
+    ):
         self.means = means
         self.stds = stds
 
@@ -1209,8 +1250,8 @@ class StandardScalerTorch(object):
 
     def copy(self):
         return StandardScalerTorch(
-            means=self.means.clone().detach(),
-            stds=self.stds.clone().detach())
+            means=self.means.clone().detach(), stds=self.stds.clone().detach()
+        )
 
     def __repr__(self) -> str:
         return (
@@ -1227,29 +1268,42 @@ def get_scaler_from_data_list(data_list: list[dict[str, object]], key: str):
     return scaler
 
 
-def process_one(row: pd.Series, niggli: bool, primitive: bool, graph_method: str, prop_list: list[str], use_space_group: bool = False, tol: float = 0.01):
-    crystal_str = row['cif']
-    crystal = build_crystal(
-        crystal_str, niggli=niggli, primitive=primitive)
+def process_one(
+    row: pd.Series,
+    niggli: bool,
+    primitive: bool,
+    graph_method: str,
+    prop_list: list[str],
+    use_space_group: bool = False,
+    tol: float = 0.01,
+):
+    crystal_str = row["cif"]
+    crystal = build_crystal(crystal_str, niggli=niggli, primitive=primitive)
     result_dict = {}
     if use_space_group:
-        crystal, sym_info = get_symmetry_info(crystal, tol = tol)
+        crystal, sym_info = get_symmetry_info(crystal, tol=tol)
         result_dict.update(sym_info)
     else:
-        result_dict['spacegroup'] = 1
+        result_dict["spacegroup"] = 1
     graph_arrays = build_crystal_graph(crystal, graph_method)
     properties = {k: row[k] for k in prop_list if k in row.keys()}
-    result_dict.update({
-        'mp_id': row['material_id'],
-        'cif': crystal_str,
-        'graph_arrays': graph_arrays
-    })
+    result_dict.update(
+        {"mp_id": row["material_id"], "cif": crystal_str, "graph_arrays": graph_arrays}
+    )
     result_dict.update(properties)
     return result_dict
 
 
-def preprocess(input_file: str, num_workers: int, niggli: bool, primitive: bool, graph_method: str,
-               prop_list: list[str], use_space_group: bool = False, tol: float = 0.01):
+def preprocess(
+    input_file: str,
+    num_workers: int,
+    niggli: bool,
+    primitive: bool,
+    graph_method: str,
+    prop_list: list[str],
+    use_space_group: bool = False,
+    tol: float = 0.01,
+):
     df = pd.read_csv(input_file)
 
     unordered_results = p_umap(
@@ -1261,31 +1315,44 @@ def preprocess(input_file: str, num_workers: int, niggli: bool, primitive: bool,
         [prop_list] * len(df),
         [use_space_group] * len(df),
         [tol] * len(df),
-        num_cpus=num_workers)
+        num_cpus=num_workers,
+    )
 
-    mpid_to_results = {result['mp_id']: result for result in unordered_results}
-    ordered_results = [mpid_to_results[df.iloc[idx]['material_id']]
-                       for idx in range(len(df))]
+    mpid_to_results = {result["mp_id"]: result for result in unordered_results}
+    ordered_results = [
+        mpid_to_results[df.iloc[idx]["material_id"]] for idx in range(len(df))
+    ]
 
     return ordered_results
 
 
-def preprocess_tensors(crystal_array_list: list[dict[str, npt.NDArray[np.generic]]], niggli: bool, primitive: bool, graph_method: str):
-    def process_one(batch_idx: int, crystal_array: dict[str, npt.NDArray[np.generic]], niggli: bool, primitive: bool, graph_method: str):
-        frac_coords = crystal_array['frac_coords']
-        atom_types = crystal_array['atom_types']
-        lengths = crystal_array['lengths']
-        angles = crystal_array['angles']
+def preprocess_tensors(
+    crystal_array_list: list[dict[str, npt.NDArray[np.generic]]],
+    niggli: bool,
+    primitive: bool,
+    graph_method: str,
+):
+    def process_one(
+        batch_idx: int,
+        crystal_array: dict[str, npt.NDArray[np.generic]],
+        niggli: bool,
+        primitive: bool,
+        graph_method: str,
+    ):
+        frac_coords = crystal_array["frac_coords"]
+        atom_types = crystal_array["atom_types"]
+        lengths = crystal_array["lengths"]
+        angles = crystal_array["angles"]
         crystal = Structure(
-            lattice=Lattice.from_parameters(
-                *(lengths.tolist() + angles.tolist())),
+            lattice=Lattice.from_parameters(*(lengths.tolist() + angles.tolist())),
             species=atom_types,
             coords=frac_coords,
-            coords_are_cartesian=False)
+            coords_are_cartesian=False,
+        )
         graph_arrays = build_crystal_graph(crystal, graph_method)
         result_dict = {
-            'batch_idx': batch_idx,
-            'graph_arrays': graph_arrays,
+            "batch_idx": batch_idx,
+            "graph_arrays": graph_arrays,
         }
         return result_dict
 
@@ -1298,14 +1365,15 @@ def preprocess_tensors(crystal_array_list: list[dict[str, npt.NDArray[np.generic
         [graph_method] * len(crystal_array_list),
         num_cpus=30,
     )
-    ordered_results = list(
-        sorted(unordered_results, key=lambda x: x['batch_idx']))
+    ordered_results = list(sorted(unordered_results, key=lambda x: x["batch_idx"]))
     return ordered_results
 
 
-def add_scaled_lattice_prop(data_list: list[dict[str, object]], lattice_scale_method: str):
+def add_scaled_lattice_prop(
+    data_list: list[dict[str, object]], lattice_scale_method: str
+):
     for dict in data_list:
-        graph_arrays = dict['graph_arrays']
+        graph_arrays = dict["graph_arrays"]
         # the indexes are brittle if more objects are returned
         lengths = graph_arrays[2]
         angles = graph_arrays[3]
@@ -1313,41 +1381,37 @@ def add_scaled_lattice_prop(data_list: list[dict[str, object]], lattice_scale_me
         assert lengths.shape[0] == angles.shape[0] == 3
         assert isinstance(num_atoms, int)
 
-        if lattice_scale_method == 'scale_length':
-            lengths = lengths / float(num_atoms)**(1/3)
+        if lattice_scale_method == "scale_length":
+            lengths = lengths / float(num_atoms) ** (1 / 3)
 
-        dict['scaled_lattice'] = np.concatenate([lengths, angles])
+        dict["scaled_lattice"] = np.concatenate([lengths, angles])
 
 
 def mard(targets: torch.Tensor, preds: torch.Tensor):
     """Mean absolute relative difference."""
-    assert torch.all(targets > 0.)
+    assert torch.all(targets > 0.0)
     return torch.mean(torch.abs(targets - preds) / targets)
 
 
 def batch_accuracy_precision_recall(
     pred_edge_probs: torch.Tensor | None,
     edge_overlap_mask: torch.Tensor | None,
-    num_bonds: torch.Tensor | None
+    num_bonds: torch.Tensor | None,
 ):
-    if (pred_edge_probs is None and edge_overlap_mask is None and
-            num_bonds is None):
-        return 0., 0., 0.
+    if pred_edge_probs is None and edge_overlap_mask is None and num_bonds is None:
+        return 0.0, 0.0, 0.0
     pred_edges = pred_edge_probs.max(dim=1)[1].float()
     target_edges = edge_overlap_mask.float()
 
     start_idx = 0
     accuracies, precisions, recalls = [], [], []
     for num_bond in num_bonds.tolist():
-        pred_edge = pred_edges.narrow(
-            0, start_idx, num_bond).detach().cpu().numpy()
-        target_edge = target_edges.narrow(
-            0, start_idx, num_bond).detach().cpu().numpy()
+        pred_edge = pred_edges.narrow(0, start_idx, num_bond).detach().cpu().numpy()
+        target_edge = target_edges.narrow(0, start_idx, num_bond).detach().cpu().numpy()
 
         accuracies.append(accuracy_score(target_edge, pred_edge))
-        precisions.append(precision_score(
-            target_edge, pred_edge, average='binary'))
-        recalls.append(recall_score(target_edge, pred_edge, average='binary'))
+        precisions.append(precision_score(target_edge, pred_edge, average="binary"))
+        recalls.append(recall_score(target_edge, pred_edge, average="binary"))
 
         start_idx = start_idx + num_bond
 
@@ -1362,7 +1426,12 @@ class StandardScaler:
         means and divides by the standard deviations.
     """
 
-    def __init__(self, means: npt.NDArray[np.float64] | None = None, stds: npt.NDArray[np.float64] | None = None, replace_nan_token: float | None = None):
+    def __init__(
+        self,
+        means: npt.NDArray[np.float64] | None = None,
+        stds: npt.NDArray[np.float64] | None = None,
+        replace_nan_token: float | None = None,
+    ):
         """
         :param means: An optional 1D numpy array of precomputed means.
         :param stds: An optional 1D numpy array of precomputed standard deviations.
@@ -1381,12 +1450,11 @@ class StandardScaler:
         X = np.array(X).astype(float)
         self.means = np.nanmean(X, axis=0)
         self.stds = np.nanstd(X, axis=0)
-        self.means = np.where(np.isnan(self.means),
-                              np.zeros(self.means.shape), self.means)
-        self.stds = np.where(np.isnan(self.stds),
-                             np.ones(self.stds.shape), self.stds)
-        self.stds = np.where(self.stds == 0, np.ones(
-            self.stds.shape), self.stds)
+        self.means = np.where(
+            np.isnan(self.means), np.zeros(self.means.shape), self.means
+        )
+        self.stds = np.where(np.isnan(self.stds), np.ones(self.stds.shape), self.stds)
+        self.stds = np.where(self.stds == 0, np.ones(self.stds.shape), self.stds)
 
         return self
 
@@ -1399,7 +1467,8 @@ class StandardScaler:
         X = np.array(X).astype(float)
         transformed_with_nan = (X - self.means) / self.stds
         transformed_with_none = np.where(
-            np.isnan(transformed_with_nan), self.replace_nan_token, transformed_with_nan)
+            np.isnan(transformed_with_nan), self.replace_nan_token, transformed_with_nan
+        )
 
         return transformed_with_none
 
@@ -1412,6 +1481,7 @@ class StandardScaler:
         X = np.array(X).astype(float)
         transformed_with_nan = X * self.stds + self.means
         transformed_with_none = np.where(
-            np.isnan(transformed_with_nan), self.replace_nan_token, transformed_with_nan)
+            np.isnan(transformed_with_nan), self.replace_nan_token, transformed_with_nan
+        )
 
         return transformed_with_none

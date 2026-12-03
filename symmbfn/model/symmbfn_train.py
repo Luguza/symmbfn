@@ -4,21 +4,26 @@
 # for the PEP 660 editable build). Must run before torch/pytorch_lightning are imported.
 import setuptools._distutils.version  # noqa: F401
 
-from pathlib import Path
-
-from pytorch_lightning.loggers import WandbLogger
-from pytorch_lightning.callbacks import ModelCheckpoint, LearningRateMonitor, EarlyStopping
-from torch.utils.data import DataLoader
-from hydra.core.hydra_config import HydraConfig
-from omegaconf.errors import InterpolationToMissingValueError
-import pytorch_lightning as pl
-from pytorch_lightning import Callback
-import hydra
-import torch
-from omegaconf import DictConfig, OmegaConf
-from symmbfn.common.utils import PROJECT_ROOT
+# isort: split
 
 import warnings
+from pathlib import Path
+
+import hydra
+import pytorch_lightning as pl
+from hydra.core.hydra_config import HydraConfig
+from omegaconf import DictConfig, OmegaConf
+from omegaconf.errors import InterpolationToMissingValueError
+from pytorch_lightning import Callback
+from pytorch_lightning.callbacks import (
+    EarlyStopping,
+    LearningRateMonitor,
+    ModelCheckpoint,
+)
+from pytorch_lightning.loggers import WandbLogger
+
+from symmbfn.common.utils import PROJECT_ROOT
+
 warnings.filterwarnings("ignore")
 
 
@@ -47,7 +52,9 @@ def build_callbacks(cfg: DictConfig) -> list[Callback]:
 
     if "model_checkpoints" in cfg.train:
         try:
-            hydra_dir = Path(HydraConfig.get().sweep.dir, HydraConfig.get().sweep.subdir)
+            hydra_dir = Path(
+                HydraConfig.get().sweep.dir, HydraConfig.get().sweep.subdir
+            )
         except InterpolationToMissingValueError:
             hydra_dir = Path(HydraConfig.get().run.dir)
         hydra.utils.log.info("Adding callback <ModelCheckpoint>")
@@ -75,17 +82,16 @@ def main(cfg: DictConfig):
     datamodule: pl.LightningDataModule = hydra.utils.instantiate(
         cfg.data.datamodule, _recursive_=False
     )
-   
-    model =hydra.utils.instantiate(
+
+    model = hydra.utils.instantiate(
         cfg.model,
         optim=cfg.optim,
         data=cfg.data,
         logging=cfg.logging,
         _recursive_=False,
     )
-    
+
     callbacks: list[Callback] = build_callbacks(cfg=cfg)
-    
 
     wandb_config = cfg.logging.wandb
     wandb_logger = WandbLogger(
@@ -109,11 +115,10 @@ def main(cfg: DictConfig):
         **cfg.train.pl_trainer,
     )
     trainer.fit(model, datamodule=datamodule)
-    
+
     if wandb_logger is not None:
         wandb_logger.experiment.finish()
 
+
 if __name__ == "__main__":
-   main()
-    
-    
+    main()

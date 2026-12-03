@@ -8,3 +8,20 @@ line-length = 88
 
 [tool.ruff.lint]
 select = ["E", "W", "F", "I", "UP", "B"]
+
+# Violations that predate the hook. Remove an entry once its file is fixed.
+[tool.ruff.lint.per-file-ignores]
+"figures/bfn_training_chain_transposed.py" = ["E501"]
+"symmbfn/common/data_utils.py" = ["E402", "E501", "E722", "F821", "F841"]
+"symmbfn/common/utils.py" = ["E501"]
+"symmbfn/data/dataset.py" = ["E501"]
+"symmbfn/model/bfn/bfn_csp.py" = ["E501"]
+"symmbfn/model/bfn/bfn_dng.py" = ["E501"]
+"symmbfn/model/callbacks/basic.py" = ["B008", "E501", "F811", "UP006", "UP035"]
+"symmbfn/model/cspnet/cspnet.py" = ["B008", "UP031"]
+"symmbfn/model/model.py" = ["F841"]
+"symmbfn/scripts/compute_metrics.py" = ["B007", "E501", "E711"]
+"symmbfn/scripts/energy_relaxation.py" = ["E402", "E722"]
+"symmbfn/scripts/eval_utils.py" = ["E402", "E722", "F841"]
+"symmbfn/scripts/evaluate.py" = ["E501", "F841"]
+"symmbfn/scripts/generation.py" = ["B007", "E501", "F841"]

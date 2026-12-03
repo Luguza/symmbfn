@@ -1,27 +1,28 @@
 from __future__ import annotations
 
+import glob
+import os
+import time
+from copy import deepcopy
 from typing import Any, Dict
-import pytorch_lightning as pl
-from pytorch_lightning.callbacks import Callback
-from pytorch_lightning import Trainer, LightningModule
+
 import numpy as np
-from pytorch_lightning.utilities.types import STEP_OUTPUT
+import pytorch_lightning as pl
 import torch
-from torch import Tensor
 import torch.nn.functional as F
 from absl import logging
-import time
-import os
-import glob
-from torch.optim import Optimizer
-from copy import deepcopy
-from overrides import overrides
 from omegaconf import DictConfig
+from overrides import overrides
+from pytorch_lightning import LightningModule, Trainer
+from pytorch_lightning.callbacks import Callback
 
 # from typing import Optional Any
 # import pytorch_lightning as pl
 # import torch
 from pytorch_lightning.utilities import rank_zero_only
+from pytorch_lightning.utilities.types import STEP_OUTPUT
+from torch import Tensor
+from torch.optim import Optimizer
 
 
 class Queue:
@@ -46,13 +47,17 @@ class Queue:
 
 class Gradient_clip(Callback):
     # gradient clupping for
-    def __init__(self, Q: Queue = Queue(3000), maximum_allowed_norm: float = 1e3) -> None:
+    def __init__(
+        self, Q: Queue = Queue(3000), maximum_allowed_norm: float = 1e3
+    ) -> None:
         super().__init__()
         # self.max_norm = max_norm
         self.gradnorm_queue = Q
         self.maximum_allowed_norm = maximum_allowed_norm
 
-    def on_before_optimizer_step(self, trainer: Trainer, pl_module: LightningModule, optimizer: Optimizer) -> None:
+    def on_before_optimizer_step(
+        self, trainer: Trainer, pl_module: LightningModule, optimizer: Optimizer
+    ) -> None:
         # zero graidents if they are not finite
         # if not all([torch.isfinite(t.grad).all() for t in pl_module.parameters()]):
         #     logging.warning("Gradients are not finite number")
@@ -90,7 +95,9 @@ class DebugCallback(Callback):
         super().__init__()
         # self.max_norm = max_norm
 
-    def on_before_optimizer_step(self, trainer: Trainer, pl_module: LightningModule, optimizer: Optimizer) -> None:
+    def on_before_optimizer_step(
+        self, trainer: Trainer, pl_module: LightningModule, optimizer: Optimizer
+    ) -> None:
         if not all([torch.isfinite(t.grad).all() for t in pl_module.parameters()]):
             for t in pl_module.parameters():
                 if not torch.isfinite(t.grad).all():
@@ -119,7 +126,9 @@ class DebugCallback(Callback):
             f"from trainbatch start to after backward took {_cur_time - self._start_time} secs"
         )
 
-    def on_before_optimizer_step(self, trainer: Trainer, pl_module: LightningModule, optimizer: Optimizer) -> None:
+    def on_before_optimizer_step(
+        self, trainer: Trainer, pl_module: LightningModule, optimizer: Optimizer
+    ) -> None:
         super().on_before_optimizer_step(trainer, pl_module, optimizer)
         _cur_time = time.time()
         logging.info(
@@ -159,8 +168,6 @@ class NormalizerCallback(Callback):
         h = F.one_hot(torch.argmax(h, dim=-1), num_classes=h.shape[-1])
         return pos, h
 
-    
-
     def on_validation_batch_end(
         self,
         trainer: Trainer,
@@ -173,13 +180,13 @@ class NormalizerCallback(Callback):
         super().on_validation_batch_end(
             trainer, pl_module, outputs, batch, batch_idx, dataloader_idx
         )
-        #for m in outputs:
-            #m.pos = m.pos * torch.tensor(
-            #    self.normalizer_dict.pos, dtype=torch.float32, device=m.pos.device
-            #)
-            #m.x = m.x * self.normalizer_dict.one_hot
-            #m.pos, m.x = self.quantize(m.pos, m.x)
-            # m.charges = m.charges * self.normalizer_dict.charges * 0.5 + 0.5 # no chage output
+        # for m in outputs:
+        # m.pos = m.pos * torch.tensor(
+        #    self.normalizer_dict.pos, dtype=torch.float32, device=m.pos.device
+        # )
+        # m.x = m.x * self.normalizer_dict.one_hot
+        # m.pos, m.x = self.quantize(m.pos, m.x)
+        # m.charges = m.charges * self.normalizer_dict.charges * 0.5 + 0.5 # no chage output
 
     def on_test_batch_start(
         self, trainer: Trainer, pl_module: LightningModule, batch: Any, batch_idx: int
@@ -209,7 +216,11 @@ class NormalizerCallback(Callback):
 
 class RecoverCallback(Callback):
     def __init__(
-        self, latest_ckpt: str, recover_trigger_loss: float = 1e3, skip_count_limit: int = 3, resume: bool = False
+        self,
+        latest_ckpt: str,
+        recover_trigger_loss: float = 1e3,
+        skip_count_limit: int = 3,
+        resume: bool = False,
     ) -> None:
         super().__init__()
         self.latest_ckpt = latest_ckpt
@@ -379,7 +390,7 @@ class EMACallback(pl.Callback):
 
     @overrides
     def on_train_start(
-        self, trainer: "pl.Trainer", pl_module: pl.LightningModule
+        self, trainer: pl.Trainer, pl_module: pl.LightningModule
     ) -> None:
         # Only keep track of EMA weights in rank zero.
         if not self._ema_state_dict_ready and pl_module.global_rank == 0:
@@ -399,7 +410,11 @@ class EMACallback(pl.Callback):
 
     @rank_zero_only
     def on_train_batch_end(
-        self, trainer: "pl.Trainer", pl_module: pl.LightningModule, *args: object, **kwargs: object
+        self,
+        trainer: pl.Trainer,
+        pl_module: pl.LightningModule,
+        *args: object,
+        **kwargs: object,
     ) -> None:
         # Update EMA weights
         with torch.no_grad():
@@ -433,7 +448,7 @@ class EMACallback(pl.Callback):
 
     @overrides
     def on_validation_end(
-        self, trainer: "pl.Trainer", pl_module: "pl.LightningModule"
+        self, trainer: pl.Trainer, pl_module: pl.LightningModule
     ) -> None:
         if not self._ema_state_dict_ready:
             return  # Skip Lightning sanity validation check if no ema weights has been loaded from a checkpoint.
@@ -458,7 +473,7 @@ class EMACallback(pl.Callback):
     # ) -> None:
     #     checkpoint["ema_state_dict"] = self.ema_state_dict
     #     checkpoint["_ema_state_dict_ready"] = self._ema_state_dict_ready
-        #return {"ema_state_dict": self.ema_state_dict, "_ema_state_dict_ready": self._ema_state_dict_ready}
+    # return {"ema_state_dict": self.ema_state_dict, "_ema_state_dict_ready": self._ema_state_dict_ready}
 
     # @overrides
     # def on_load_checkpoint(

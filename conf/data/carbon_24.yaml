@@ -12,7 +12,7 @@ max_atoms: 20
 otf_graph: false
 scaling: true
 
-normalizer_dict: 
+normalizer_dict:
     pos: 1.0
     one_hot: 1.0
     types: 100

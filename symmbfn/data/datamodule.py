@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import random
-from typing import Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 import hydra
@@ -14,8 +14,7 @@ from torch.utils.data import Dataset
 from torch_geometric.data import DataLoader
 
 from symmbfn.common.utils import PROJECT_ROOT
-from symmbfn.common.data_utils import get_scaler_from_data_list
-from joblib.externals.loky.backend.context import get_context
+
 
 def worker_init_fn(id: int):
     """
@@ -72,7 +71,6 @@ class CrystDataModule(pl.LightningDataModule):
                 hydra.utils.instantiate(dataset_cfg)
                 for dataset_cfg in self.datasets.test
             ]
-            
 
     def train_dataloader(self) -> DataLoader:
         return DataLoader(
@@ -81,7 +79,7 @@ class CrystDataModule(pl.LightningDataModule):
             batch_size=self.batch_size.train,
             num_workers=self.num_workers.train,
             worker_init_fn=worker_init_fn,
-            #multiprocessing_context=get_context('loky'),
+            # multiprocessing_context=get_context('loky'),
         )
 
     def val_dataloader(self) -> Sequence[DataLoader]:
@@ -92,8 +90,7 @@ class CrystDataModule(pl.LightningDataModule):
                 batch_size=self.batch_size.val,
                 num_workers=self.num_workers.val,
                 worker_init_fn=worker_init_fn,
-                #multiprocessing_context=get_context('loky'),
-
+                # multiprocessing_context=get_context('loky'),
             )
             for dataset in self.val_datasets
         ]
@@ -106,8 +103,7 @@ class CrystDataModule(pl.LightningDataModule):
                 batch_size=self.batch_size.test,
                 num_workers=self.num_workers.test,
                 worker_init_fn=worker_init_fn,
-                #multiprocessing_context=get_context('loky'),
-
+                # multiprocessing_context=get_context('loky'),
             )
             for dataset in self.test_datasets
         ]
@@ -126,10 +122,9 @@ def main(cfg: omegaconf.DictConfig):
     datamodule: pl.LightningDataModule = hydra.utils.instantiate(
         cfg.data.datamodule, _recursive_=False
     )
-    datamodule.setup('fit')
+    datamodule.setup("fit")
     print(datamodule.test_datasets)
     print(datamodule.test_datasets[0].__getitem__(6))
-
 
 
 if __name__ == "__main__":

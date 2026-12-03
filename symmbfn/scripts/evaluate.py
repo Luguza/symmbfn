@@ -1,24 +1,17 @@
 from __future__ import annotations
 
-import time
 import argparse
-import torch
-import hydra
 import os
-from tqdm import tqdm
-from torch.optim import Adam
+import time
 from pathlib import Path
-from types import SimpleNamespace
-from torch_geometric.data.batch import Batch
+
+import torch
 from torch_geometric.loader import DataLoader
-from hydra import initialize_config_dir
-from hydra.experimental import compose
 
-
-
-
-from symmbfn.scripts.eval_utils import load_model, lattices_to_params_shape, get_crystals_list
 from symmbfn.model.model import CrystalCSP
+from symmbfn.scripts.eval_utils import (
+    load_model,
+)
 
 
 def csp(loader: DataLoader, model: CrystalCSP, num_evals: int):
@@ -37,8 +30,8 @@ def csp(loader: DataLoader, model: CrystalCSP, num_evals: int):
     input_atom_types = torch.tensor([])
     with torch.no_grad():
         for idx, batch in enumerate(loader):
-            input_num_atoms = torch.cat((input_num_atoms,batch.num_atoms))
-            input_angles = torch.cat((input_angles,batch.angles))
+            input_num_atoms = torch.cat((input_num_atoms, batch.num_atoms))
+            input_angles = torch.cat((input_angles, batch.angles))
             input_lengths = torch.cat((input_lengths, batch.lengths))
             input_frac_coords = torch.cat((input_frac_coords, batch.frac_coords))
             input_atom_types = torch.cat((input_atom_types, batch.atom_types))
@@ -49,15 +42,14 @@ def csp(loader: DataLoader, model: CrystalCSP, num_evals: int):
             if torch.cuda.is_available():
                 batch.cuda()
             outputs, traj = model(batch)
-            print(time.time()-start)
-            #new_frac_coords, new_num_atoms, new_atom_types, new_site_symm = modify_frac_coords_one(, , , 225)
+            print(time.time() - start)
+            # new_frac_coords, new_num_atoms, new_atom_types, new_site_symm = modify_frac_coords_one(, , , 225)
 
-            frac_coords.append(outputs['frac_coords'].detach().cpu())
-            syms.append(outputs['syms'].detach().cpu())
-            ks.append(outputs['ks'].detach().cpu())
+            frac_coords.append(outputs["frac_coords"].detach().cpu())
+            syms.append(outputs["syms"].detach().cpu())
+            ks.append(outputs["ks"].detach().cpu())
 
-            
-            #input_data_list = input_data_list + batch.to_data_list()
+            # input_data_list = input_data_list + batch.to_data_list()
             if idx > 1:
                 break
 
@@ -68,15 +60,14 @@ def csp(loader: DataLoader, model: CrystalCSP, num_evals: int):
         syms = torch.cat(syms, dim=0)
         ks = torch.cat(ks, dim=0)
 
-
-    input_data_batch = {'frac_coords': input_frac_coords, 
-                        'num_atoms': input_num_atoms,
-                        'atom_types': input_atom_types,
-                        'lengths': input_lengths,
-                        'angles': input_angles}
-    return (
-        frac_coords, atom_types, syms, ks, num_atoms, spacegroups, input_data_batch
-    )
+    input_data_batch = {
+        "frac_coords": input_frac_coords,
+        "num_atoms": input_num_atoms,
+        "atom_types": input_atom_types,
+        "lengths": input_lengths,
+        "angles": input_angles,
+    }
+    return (frac_coords, atom_types, syms, ks, num_atoms, spacegroups, input_data_batch)
 
 
 def run(model_path: str):
@@ -86,34 +77,37 @@ def run(model_path: str):
         load_data=True,
     )
     if torch.cuda.is_available():
-        model.to('cuda')
+        model.to("cuda")
 
-    print('Evaluate the model.')
-   
+    print("Evaluate the model.")
+
     (frac_coords, atom_types, syms, ks, num_nodes, spacegroups, input_data_batch) = csp(
-        test_loader, model, 1)
+        test_loader, model, 1
+    )
     file_path = model_path + "/eval_csp.pt"
 
-    torch.save({
-        #'eval_setting': args,
-        'input_data_batch': input_data_batch,
-        'frac_coords': frac_coords,
-        'num_atoms': num_nodes,
-        'atom_types': atom_types,
-        'syms': syms,
-        'ks': ks,
-        'spacegroups': spacegroups
-        #'time': time.time() - start_time,
-    }, file_path)
+    torch.save(
+        {
+            #'eval_setting': args,
+            "input_data_batch": input_data_batch,
+            "frac_coords": frac_coords,
+            "num_atoms": num_nodes,
+            "atom_types": atom_types,
+            "syms": syms,
+            "ks": ks,
+            "spacegroups": spacegroups,
+            #'time': time.time() - start_time,
+        },
+        file_path,
+    )
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument('--model_path', required=True)
-  
+    parser.add_argument("--model_path", required=True)
+
     args = parser.parse_args()
 
-    
     subfolders = [entry.name for entry in os.scandir(args.model_path) if entry.is_dir()]
     print(subfolders)
     for folder in subfolders:

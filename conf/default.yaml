@@ -28,9 +28,7 @@ hydra:
     env_set:
       WANDB_START_METHOD: thread
       WANDB_DIR: ${oc.env:WANDB_DIR}
-    
+
 #    Decomment together with the hydra/launcher override above
 #  launcher:
 #    n_jobs: 1
-
-

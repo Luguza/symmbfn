@@ -33,4 +33,3 @@ Please consider citing the following paper:
   copyright = {info:eu-repo/semantics/openAccess}
 }
 ```
-

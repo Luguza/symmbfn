@@ -13,7 +13,7 @@ otf_graph: false
 eval_model_name: perovskite
 scaling: true
 
-normalizer_dict: 
+normalizer_dict:
     pos: 1.0
     one_hot: 1.0
     types: 100

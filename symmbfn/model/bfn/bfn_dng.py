@@ -1,18 +1,16 @@
 from __future__ import annotations
 
-import torch
-import torch.nn as nn
-import torch.nn.functional as F
-import torch.distributions as dist
+import math
 
+import torch
+import torch.nn.functional as F
+
+# from absl import logging
+from symmbfn.common.data_utils import mask_ks, sg_to_ks_mask
 from symmbfn.model.bfn.bfn_base import bfnBase
 from symmbfn.model.cspnet.cspnet import CSPNet
-import numpy as np
-#from absl import logging
-from symmbfn.common.data_utils import sg_to_ks_mask, mask_ks
-import math
-import hydra
-DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
+
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 PI = math.pi
 SYM_GROUPS = 13
@@ -35,20 +33,25 @@ class bfn4DNG(bfnBase):
         sample_steps: int = 500,
         t_min: float = 0.0001,
     ):
-        super(bfn4DNG, self).__init__()
+        super().__init__()
         self.max_atoms = max_atoms
         self.max_axes = max_axes
         self.max_syms = max_syms
         self.cspnet = dynamics
-        
+
         self.device = device
-        self.sigma1_coord = torch.tensor(sigma1_coord, dtype=torch.float32, device=self.device)
-        self.sigma1_lattice = torch.tensor(sigma1_lattice, dtype=torch.float32, device=self.device)
+        self.sigma1_coord = torch.tensor(
+            sigma1_coord, dtype=torch.float32, device=self.device
+        )
+        self.sigma1_lattice = torch.tensor(
+            sigma1_lattice, dtype=torch.float32, device=self.device
+        )
         self.beta1 = torch.tensor(beta1, dtype=torch.float32, device=self.device)
-        self.beta1_sym = torch.tensor(beta1_sym, dtype=torch.float32, device=self.device)
+        self.beta1_sym = torch.tensor(
+            beta1_sym, dtype=torch.float32, device=self.device
+        )
         self.sample_steps = sample_steps
         self.t_min = t_min
-       
 
     def interdependency_modeling(
         self,
@@ -71,11 +74,20 @@ class bfn4DNG(bfnBase):
             h_state: [node_num x batch_size, max_atoms]
             coord_state: [node_num x batch_size, 3]
         """
-       
-        lattice_final, coord_final, k_hat, sym_out = self.cspnet(time, theta_type, mu_pos_t, mu_lattice_t, num_atoms, segment_ids, theta_sym,spacegroup, prop)
 
+        lattice_final, coord_final, k_hat, sym_out = self.cspnet(
+            time,
+            theta_type,
+            mu_pos_t,
+            mu_lattice_t,
+            num_atoms,
+            segment_ids,
+            theta_sym,
+            spacegroup,
+            prop,
+        )
 
-        eps_lattice_pred = lattice_final #+ mu_lattice_t
+        eps_lattice_pred = lattice_final  # + mu_lattice_t
         eps_lattice_pred = torch.clamp(eps_lattice_pred, min=-10, max=10)
         lattice_pred = (
             mu_lattice_t / gamma_lattice
@@ -85,20 +97,17 @@ class bfn4DNG(bfnBase):
         lattice_pred = mask_ks(lattice_pred, ks_mask, ks_add)
 
         eps_coord_pred = coord_final + mu_pos_t
-      
 
         eps_coord_pred = torch.clamp(eps_coord_pred, min=-10, max=10)
-        
-       
+
         coord_pred = (
             mu_pos_t / gamma_coord
             - torch.sqrt((1 - gamma_coord) / gamma_coord) * eps_coord_pred
         )
         coord_pred = coord_pred % 1.0
-        #coord_pred = torch.clamp(coord_pred, 0, 1)
+        # coord_pred = torch.clamp(coord_pred, 0, 1)
         sym_out = sym_out.view((-1, self.max_syms))
         return coord_pred, k_hat, lattice_pred, sym_out
-    
 
     def loss_one_step(
         self,
@@ -111,11 +120,11 @@ class bfn4DNG(bfnBase):
         site_syms: torch.Tensor,
         segment_ids: torch.Tensor | None = None,
         prop: torch.Tensor | None = None,
-    ):  
-        ks = ks.view(-1,6)
+    ):
+        ks = ks.view(-1, 6)
         types = torch.nn.functional.one_hot(x, num_classes=self.max_atoms)
         site_syms = site_syms.view((-1, site_syms.size()[-1]))
-        #type = torch.unsqueeze(x, dim=-1)
+        # type = torch.unsqueeze(x, dim=-1)
         mask = t > self.t_min
         # bayesian update
         atom_time = t.index_select(0, segment_ids)
@@ -123,24 +132,31 @@ class bfn4DNG(bfnBase):
         t = torch.clamp(t, min=self.t_min)
         atom_time = torch.clamp(atom_time, min=self.t_min)
 
-        theta_type = self.discrete_var_bayesian_update(atom_time, self.beta1, types, self.max_atoms)
-        theta_sym = self.discrete_var_bayesian_update(atom_time.repeat_interleave(self.max_axes).unsqueeze(-1), self.beta1_sym, site_syms, self.max_syms)
-        #sigma1_coord = self.sigma1_coord / (num_atoms.index_select(0, segment_ids).view(-1, 1).float()**(1/3))
-
-        #mu_coord, gamma_coord = self.continuous_cyclic_var_bayesian_update(
-        #    atom_time, sigma1=self.sigma1_coord, x=pos
-        #) #new
-        mu_coord, gamma_coord = self.continuous_var_bayesian_update(
-           atom_time, sigma1=self.sigma1_coord, x=pos
+        theta_type = self.discrete_var_bayesian_update(
+            atom_time, self.beta1, types, self.max_atoms
         )
-        mu_coord = mu_coord %1.0
+        theta_sym = self.discrete_var_bayesian_update(
+            atom_time.repeat_interleave(self.max_axes).unsqueeze(-1),
+            self.beta1_sym,
+            site_syms,
+            self.max_syms,
+        )
+        # sigma1_coord = self.sigma1_coord / (num_atoms.index_select(0, segment_ids).view(-1, 1).float()**(1/3))
+
+        # mu_coord, gamma_coord = self.continuous_cyclic_var_bayesian_update(
+        #    atom_time, sigma1=self.sigma1_coord, x=pos
+        # ) #new
+        mu_coord, gamma_coord = self.continuous_var_bayesian_update(
+            atom_time, sigma1=self.sigma1_coord, x=pos
+        )
+        mu_coord = mu_coord % 1.0
         mu_lattice, gamma_lattice = self.continuous_var_bayesian_update(
             t, sigma1=self.sigma1_lattice, x=ks
         )
-        
+
         ks_mask, ks_add = sg_to_ks_mask(spacegroup)
         mu_lattice = mask_ks(mu_lattice, ks_mask, ks_add)
-      
+
         mu_coord = torch.where(atom_mask, mu_coord, torch.zeros_like(mu_coord))
         mu_lattice = torch.where(mask, mu_lattice, torch.zeros_like(mu_lattice))
 
@@ -149,13 +165,13 @@ class bfn4DNG(bfnBase):
             mu_pos_t=mu_coord,
             gamma_coord=gamma_coord,
             theta_type=theta_type,
-            mu_lattice_t = mu_lattice,
+            mu_lattice_t=mu_lattice,
             gamma_lattice=gamma_lattice,
-            num_atoms= num_atoms,
+            num_atoms=num_atoms,
             segment_ids=segment_ids,
             theta_sym=theta_sym,
             spacegroup=spacegroup,
-            prop=prop
+            prop=prop,
         )
 
         posloss = self.continuous_time_cyclic_loss_for_continuous_data(
@@ -164,9 +180,17 @@ class bfn4DNG(bfnBase):
         latticeloss = self.continuous_time_loss_for_continuous_data(
             t=t, sigma1=self.sigma1_lattice, x_pred=lattice_pred, x=ks
         )
-        type_loss = self.continuous_time_loss_for_discrete_data(t=atom_time, beta1=self.beta1, one_hot_x=types, p_0=k_hat, K=self.max_atoms)
-        
-        sym_loss = self.continuous_time_loss_for_discrete_data(t=atom_time.repeat_interleave(self.max_axes), beta1=self.beta1_sym, one_hot_x=site_syms, p_0=sym_out, K=self.max_syms)
+        type_loss = self.continuous_time_loss_for_discrete_data(
+            t=atom_time, beta1=self.beta1, one_hot_x=types, p_0=k_hat, K=self.max_atoms
+        )
+
+        sym_loss = self.continuous_time_loss_for_discrete_data(
+            t=atom_time.repeat_interleave(self.max_axes),
+            beta1=self.beta1_sym,
+            one_hot_x=site_syms,
+            p_0=sym_out,
+            K=self.max_syms,
+        )
 
         return (
             posloss,
@@ -177,7 +201,14 @@ class bfn4DNG(bfnBase):
         )
 
     def forward(
-        self, n_nodes: int, num_atoms: torch.Tensor, num_crystals: int, spacegroup: torch.Tensor, prop: torch.Tensor | None, sample_steps: int | None = None, segment_ids: torch.Tensor | None = None
+        self,
+        n_nodes: int,
+        num_atoms: torch.Tensor,
+        num_crystals: int,
+        spacegroup: torch.Tensor,
+        prop: torch.Tensor | None,
+        sample_steps: int | None = None,
+        segment_ids: torch.Tensor | None = None,
     ):
         """
         The function implements a sampling procedure for BFN
@@ -187,13 +218,17 @@ class bfn4DNG(bfnBase):
             mu_t: [node_num x batch_size, 3]
         """
         mu_pos_t = torch.zeros((n_nodes, 3)).to(self.device)  # [N, 4] coordinates prior
-        mu_lattice_t = torch.zeros((num_crystals,6)).to(self.device)
+        mu_lattice_t = torch.zeros((num_crystals, 6)).to(self.device)
 
         ro_coord = torch.tensor(1, dtype=torch.float32).to(self.device)
         ro_lattice = torch.tensor(1, dtype=torch.float32).to(self.device)
 
-        theta_type = torch.ones((n_nodes, self.max_atoms)).to(self.device) * (1/self.max_atoms)
-        theta_sym = torch.ones((n_nodes * self.max_axes, self.max_syms)).to(self.device) * (1/self.max_syms)
+        theta_type = torch.ones((n_nodes, self.max_atoms)).to(self.device) * (
+            1 / self.max_atoms
+        )
+        theta_sym = torch.ones((n_nodes * self.max_axes, self.max_syms)).to(
+            self.device
+        ) * (1 / self.max_syms)
 
         if sample_steps is None:
             sample_steps = self.sample_steps
@@ -206,33 +241,33 @@ class bfn4DNG(bfnBase):
             gamma_lattice = 1 - torch.pow(self.sigma1_lattice, 2 * t)
 
             coord_pred, k_hat, lattice_pred, sym_out = self.interdependency_modeling(
-            time = t,
-            mu_pos_t=mu_pos_t,
-            gamma_coord=gamma_coord,
-            theta_type=theta_type,
-            mu_lattice_t = mu_lattice_t,
-            gamma_lattice=gamma_lattice,
-            num_atoms= num_atoms,
-            theta_sym=theta_sym,
-            spacegroup=spacegroup,
-            segment_ids=segment_ids,
-            prop=prop,
-            inference=True
+                time=t,
+                mu_pos_t=mu_pos_t,
+                gamma_coord=gamma_coord,
+                theta_type=theta_type,
+                mu_lattice_t=mu_lattice_t,
+                gamma_lattice=gamma_lattice,
+                num_atoms=num_atoms,
+                theta_sym=theta_sym,
+                spacegroup=spacegroup,
+                segment_ids=segment_ids,
+                prop=prop,
+                inference=True,
             )
-            #-------coords
+            # -------coords
             alpha_coord = torch.pow(self.sigma1_coord, -2 * i / sample_steps) * (
                 1 - torch.pow(self.sigma1_coord, 2 / sample_steps)
             )
             y_coord = coord_pred + torch.randn_like(coord_pred) * torch.sqrt(
                 1 / alpha_coord
             )
-            #y_coord = y_coord % 1.0
+            # y_coord = y_coord % 1.0
             mu_pos_t = (ro_coord * mu_pos_t + alpha_coord * y_coord) / (
                 ro_coord + alpha_coord
             )
             mu_pos_t = mu_pos_t % 1.0
             ro_coord = ro_coord + alpha_coord
-            #----------------lattice
+            # ----------------lattice
             alpha_lattice = torch.pow(self.sigma1_lattice, -2 * i / sample_steps) * (
                 1 - torch.pow(self.sigma1_lattice, 2 / sample_steps)
             )
@@ -246,42 +281,56 @@ class bfn4DNG(bfnBase):
             ks_mask, ks_add = sg_to_ks_mask(spacegroup)
             mu_lattice_t = mask_ks(mu_lattice_t, ks_mask, ks_add)
             ro_lattice = ro_lattice + alpha_lattice
-            
-            #------------types
-            alpha_type = self.beta1 * ((2 * i - 1)/sample_steps**2)
-            e_k = F.one_hot(torch.multinomial(k_hat, num_samples=1), self.max_atoms).squeeze()
+
+            # ------------types
+            alpha_type = self.beta1 * ((2 * i - 1) / sample_steps**2)
+            e_k = F.one_hot(
+                torch.multinomial(k_hat, num_samples=1), self.max_atoms
+            ).squeeze()
             mu = alpha_type * (self.max_atoms * e_k - 1)
-            y_type = mu + torch.randn_like(k_hat) * torch.sqrt(alpha_type * self.max_atoms)
+            y_type = mu + torch.randn_like(k_hat) * torch.sqrt(
+                alpha_type * self.max_atoms
+            )
             theta_type_dash = torch.exp(y_type) * theta_type
 
             theta_type = theta_type_dash / theta_type_dash.sum(dim=1).unsqueeze(1)
 
-            #----------syms
-            alpha_sym = self.beta1_sym * ((2 * i - 1)/sample_steps**2)
-            es_k = F.one_hot(torch.multinomial(sym_out, num_samples=1), self.max_syms).squeeze()
+            # ----------syms
+            alpha_sym = self.beta1_sym * ((2 * i - 1) / sample_steps**2)
+            es_k = F.one_hot(
+                torch.multinomial(sym_out, num_samples=1), self.max_syms
+            ).squeeze()
             mu_syms = alpha_sym * (self.max_syms * es_k - 1)
-            y_syms = mu_syms + torch.randn_like(sym_out) * torch.sqrt(alpha_sym * self.max_syms)
+            y_syms = mu_syms + torch.randn_like(sym_out) * torch.sqrt(
+                alpha_sym * self.max_syms
+            )
             theta_sym_dash = torch.exp(y_syms) * theta_sym
 
             theta_sym = theta_sym_dash / theta_sym_dash.sum(dim=1).unsqueeze(1)
 
-        mu_pos_final, k_hat_final, mu_lattice_final, sym_final_out = self.interdependency_modeling(
-            time=torch.ones((num_crystals, 1)).to(self.device),
-            mu_pos_t=mu_pos_t,
-            gamma_coord=1 - self.sigma1_coord**2,
-            theta_type=theta_type,
-            mu_lattice_t=mu_lattice_t,
-            gamma_lattice=1 - self.sigma1_lattice**2,
-            num_atoms=num_atoms,
-            theta_sym=theta_sym,
-            spacegroup=spacegroup,
-            segment_ids=segment_ids,
-            prop=prop,
-            inference=True
+        mu_pos_final, k_hat_final, mu_lattice_final, sym_final_out = (
+            self.interdependency_modeling(
+                time=torch.ones((num_crystals, 1)).to(self.device),
+                mu_pos_t=mu_pos_t,
+                gamma_coord=1 - self.sigma1_coord**2,
+                theta_type=theta_type,
+                mu_lattice_t=mu_lattice_t,
+                gamma_lattice=1 - self.sigma1_lattice**2,
+                num_atoms=num_atoms,
+                theta_sym=theta_sym,
+                spacegroup=spacegroup,
+                segment_ids=segment_ids,
+                prop=prop,
+                inference=True,
+            )
         )
-        
-        type_final = F.one_hot(torch.multinomial(k_hat_final, num_samples=1), self.max_atoms).squeeze()
-        sym_final = F.one_hot(torch.multinomial(sym_final_out, num_samples=1), self.max_syms).squeeze()
-        sym_final = sym_final.view(-1, 15,13)
+
+        type_final = F.one_hot(
+            torch.multinomial(k_hat_final, num_samples=1), self.max_atoms
+        ).squeeze()
+        sym_final = F.one_hot(
+            torch.multinomial(sym_final_out, num_samples=1), self.max_syms
+        ).squeeze()
+        sym_final = sym_final.view(-1, 15, 13)
         theta_traj.append((mu_pos_final, type_final, mu_lattice_final, sym_final))
         return theta_traj

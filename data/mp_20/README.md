@@ -32,6 +32,3 @@ Please consider citing the following paper:
   publisher={American Institute of PhysicsAIP}
 }
 ```
-
-
-

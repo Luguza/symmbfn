@@ -67,7 +67,9 @@ COLUMN_STRIP_RADIUS = 1.5
 PROCESS_BOX_RADIUS = 0.8
 
 # Type: one family in two sizes. Labels are 7 pt; text inside boxes, on arrows and under ticks is 6 pt.
-FONT_FAMILY = "Times New Roman, STIXGeneral, serif"  # placeholders; TexText replaces them
+FONT_FAMILY = (
+    "Times New Roman, STIXGeneral, serif"  # placeholders; TexText replaces them
+)
 FONT_SIZE = 2.47  # 7 pt in mm
 SMALL_FONT_SIZE = 2.12  # 6 pt in mm
 SUBSCRIPT_FONT_SIZE = 0.7 * FONT_SIZE
@@ -85,7 +87,9 @@ PADDING = 1.2
 # that every distribution label, at full width, sits centred above its icon.
 ICON_WIDTH = 8.5
 ICON_HEIGHT = 7.0
-PROCESS_BOX_WIDTH = 8.5  # the network and update boxes; fits the 6 pt word "Network" with a margin
+PROCESS_BOX_WIDTH = (
+    8.5  # the network and update boxes; fits the 6 pt word "Network" with a margin
+)
 PROCESS_BOX_HEIGHT = 4.5
 # Keeps the theta column, and the update box in it when wider than the icons, PADDING inside the Bob box.
 THETA_LEFT_MARGIN = 2 * PADDING + max(PROCESS_BOX_WIDTH - ICON_WIDTH, 0.0) / 2
@@ -96,15 +100,29 @@ KL_GAP = 12.0  # lets the receiver label end inside the Bob box; the Bob/Alice b
 BUS_OFFSET = 2.0
 PANEL_RIGHT_PADDING = 2.0  # keeps the data bus inside the Alice box
 PANEL_WIDTH = (
-    THETA_LEFT_MARGIN + ICON_WIDTH + THETA_TO_NETWORK_GAP + PROCESS_BOX_WIDTH + NETWORK_TO_OUTPUT_GAP + ICON_WIDTH
-    + OUTPUT_TO_RECEIVER_GAP + ICON_WIDTH + KL_GAP + ICON_WIDTH + BUS_OFFSET + PANEL_RIGHT_PADDING
+    THETA_LEFT_MARGIN
+    + ICON_WIDTH
+    + THETA_TO_NETWORK_GAP
+    + PROCESS_BOX_WIDTH
+    + NETWORK_TO_OUTPUT_GAP
+    + ICON_WIDTH
+    + OUTPUT_TO_RECEIVER_GAP
+    + ICON_WIDTH
+    + KL_GAP
+    + ICON_WIDTH
+    + BUS_OFFSET
+    + PANEL_RIGHT_PADDING
 )
 STEP_LABEL_MARGIN = 5.0  # chosen so that the margin left of the step labels matches the one right of the bands
 PANEL_LEFTS = (STEP_LABEL_MARGIN, STEP_LABEL_MARGIN + PANEL_WIDTH + PADDING)
-STEP_BAND_OVERHANG = 1.0  # the step bands reach this far past the outer panels, on both sides
+STEP_BAND_OVERHANG = (
+    1.0  # the step bands reach this far past the outer panels, on both sides
+)
 STEP_BAND_LEFT = PANEL_LEFTS[0] - STEP_BAND_OVERHANG
 STEP_BAND_RIGHT = PANEL_LEFTS[1] + PANEL_WIDTH + STEP_BAND_OVERHANG
-STEP_LABEL_X = STEP_BAND_LEFT - TEXT_GAP  # baseline of the rotated step label, whose letters extend leftwards from it
+STEP_LABEL_X = (
+    STEP_BAND_LEFT - TEXT_GAP
+)  # baseline of the rotated step label, whose letters extend leftwards from it
 FIGURE_WIDTH = 160.0
 
 # Vertical layout (mm). Time runs downwards: the prior, then one band per shown step, each with a top row (network to
@@ -112,23 +130,37 @@ FIGURE_WIDTH = 160.0
 PANEL_TOP = 0.6
 TITLE_Y = PANEL_TOP + PADDING + CAP_HEIGHT_RATIO * FONT_SIZE  # baseline
 COLUMN_STRIP_TOP = TITLE_Y + DESCENT_RATIO * FONT_SIZE + PADDING
-ROLE_Y = COLUMN_STRIP_TOP + PADDING + CAP_HEIGHT_RATIO * FONT_SIZE  # baseline of the Bob and Alice headings
+ROLE_Y = (
+    COLUMN_STRIP_TOP + PADDING + CAP_HEIGHT_RATIO * FONT_SIZE
+)  # baseline of the Bob and Alice headings
 DATA_ICON_Y = ROLE_Y + DESCENT_RATIO * FONT_SIZE + PADDING
 PRIOR_ROW_Y = DATA_ICON_Y  # the prior stands level with the data
 TICK_LENGTH = 0.6
-TICK_LABEL_DROP = TICK_LENGTH + TEXT_GAP + CAP_HEIGHT_RATIO * SMALL_FONT_SIZE  # baseline of a tick label, below the icon
-INPUT_TO_STEP_GAP = TICK_LABEL_DROP + PADDING  # clears the data's class letters, which sit level with the prior
-STEP_ROW_GAP = 7.0  # between a band's top and bottom rows; holds the update above theta_i
+TICK_LABEL_DROP = (
+    TICK_LENGTH + TEXT_GAP + CAP_HEIGHT_RATIO * SMALL_FONT_SIZE
+)  # baseline of a tick label, below the icon
+INPUT_TO_STEP_GAP = (
+    TICK_LABEL_DROP + PADDING
+)  # clears the data's class letters, which sit level with the prior
+STEP_ROW_GAP = (
+    7.0  # between a band's top and bottom rows; holds the update above theta_i
+)
 UPDATE_TO_THETA_GAP = 2.5  # keeps the update, and Alice's arrow into it, low and clear of the top row's ticks
-STEP_BAND_TOP_PADDING = PADDING + (CAP_HEIGHT_RATIO + DESCENT_RATIO) * FONT_SIZE + TEXT_GAP  # holds the labels
+STEP_BAND_TOP_PADDING = (
+    PADDING + (CAP_HEIGHT_RATIO + DESCENT_RATIO) * FONT_SIZE + TEXT_GAP
+)  # holds the labels
 STEP_BAND_BOTTOM_PADDING = TICK_LENGTH + PADDING
-STEP_BAND_HEIGHT = STEP_BAND_TOP_PADDING + 2 * ICON_HEIGHT + STEP_ROW_GAP + STEP_BAND_BOTTOM_PADDING
+STEP_BAND_HEIGHT = (
+    STEP_BAND_TOP_PADDING + 2 * ICON_HEIGHT + STEP_ROW_GAP + STEP_BAND_BOTTOM_PADDING
+)
 STEP_BAND_SPACING = PADDING
 ELLIPSIS_HEIGHT = 8.0
 ELLIPSIS_ARROW_LENGTH = 2.4
 ELLIPSIS_DOT_SPACING = 0.9
 ELLIPSIS_DOT_RADIUS = 0.25
-BOTTOM_MARGIN = PANEL_TOP + 2 * PADDING  # the last band keeps PADDING to the bottom of the Bob and Alice boxes
+BOTTOM_MARGIN = (
+    PANEL_TOP + 2 * PADDING
+)  # the last band keeps PADDING to the bottom of the Bob and Alice boxes
 
 # Axes: ticks only, and class letters under the data's bars.
 VALUE_TICKS = (-2.0, -1.0, 0.0, 1.0, 2.0)
@@ -251,7 +283,10 @@ def softmax(logits: list[float]) -> list[float]:
 
 
 def sender_logit_means(accuracy: float, class_index: int) -> list[float]:
-    return [accuracy * (CLASS_COUNT * (1 if k == class_index else 0) - 1) for k in range(CLASS_COUNT)]
+    return [
+        accuracy * (CLASS_COUNT * (1 if k == class_index else 0) - 1)
+        for k in range(CLASS_COUNT)
+    ]
 
 
 def continuous_accuracy(step: int) -> float:
@@ -267,18 +302,24 @@ def run_continuous_chain(rng: random.Random) -> list[ContinuousStep]:
     context_mean, context_precision = 0.0, 0.0
     steps: list[ContinuousStep] = []
     for step in range(1, STEP_COUNT + 1):
-        prediction = (precision * mean + context_precision * context_mean) / (precision + context_precision)
+        prediction = (precision * mean + context_precision * context_mean) / (
+            precision + context_precision
+        )
         accuracy = continuous_accuracy(step)
         sample = rng.gauss(DATA_VALUE, 1 / math.sqrt(accuracy))
         new_precision = precision + accuracy
         new_mean = (precision * mean + accuracy * sample) / new_precision
-        steps.append(ContinuousStep(mean, precision, prediction, accuracy, new_mean, new_precision))
+        steps.append(
+            ContinuousStep(
+                mean, precision, prediction, accuracy, new_mean, new_precision
+            )
+        )
         mean, precision = new_mean, new_precision
         context_accuracy = CONTEXT_ACCURACY_RATIO * accuracy
         context_sample = rng.gauss(DATA_VALUE, 1 / math.sqrt(context_accuracy))
-        context_mean = (context_precision * context_mean + context_accuracy * context_sample) / (
-            context_precision + context_accuracy
-        )
+        context_mean = (
+            context_precision * context_mean + context_accuracy * context_sample
+        ) / (context_precision + context_accuracy)
         context_precision += context_accuracy
     return steps
 
@@ -288,22 +329,33 @@ def run_discrete_chain(rng: random.Random) -> list[DiscreteStep]:
     context_logits = [0.0] * CLASS_COUNT
     steps: list[DiscreteStep] = []
     for step in range(1, STEP_COUNT + 1):
-        output = softmax([math.log(p) + c for p, c in zip(probabilities, context_logits)])
+        output = softmax(
+            [math.log(p) + c for p, c in zip(probabilities, context_logits)]
+        )
         accuracy = discrete_accuracy(step)
         spread = math.sqrt(accuracy * CLASS_COUNT)
-        sample = [rng.gauss(mean, spread) for mean in sender_logit_means(accuracy, TRUE_CLASS)]
-        new_probabilities = softmax([math.log(p) + y for p, y in zip(probabilities, sample)])
+        sample = [
+            rng.gauss(mean, spread) for mean in sender_logit_means(accuracy, TRUE_CLASS)
+        ]
+        new_probabilities = softmax(
+            [math.log(p) + y for p, y in zip(probabilities, sample)]
+        )
         steps.append(DiscreteStep(probabilities, output, accuracy, new_probabilities))
         probabilities = new_probabilities
         context_accuracy = CONTEXT_ACCURACY_RATIO * accuracy
         context_spread = math.sqrt(context_accuracy * CLASS_COUNT)
         context_means = sender_logit_means(context_accuracy, TRUE_CLASS)
-        context_logits = [c + rng.gauss(m, context_spread) for c, m in zip(context_logits, context_means)]
+        context_logits = [
+            c + rng.gauss(m, context_spread)
+            for c, m in zip(context_logits, context_means)
+        ]
     return steps
 
 
 def normal_density(value: float, mean: float, deviation: float) -> float:
-    return math.exp(-0.5 * ((value - mean) / deviation) ** 2) / (deviation * math.sqrt(2 * math.pi))
+    return math.exp(-0.5 * ((value - mean) / deviation) ** 2) / (
+        deviation * math.sqrt(2 * math.pi)
+    )
 
 
 # ---------- SVG primitives ----------
@@ -351,14 +403,25 @@ class Layers:
         )
 
 
-def rect(box: Box, stroke: str, stroke_width: float, corner_radius: float = 0.0, fill: str = "none") -> str:
+def rect(
+    box: Box,
+    stroke: str,
+    stroke_width: float,
+    corner_radius: float = 0.0,
+    fill: str = "none",
+) -> str:
     return (
         f'<rect x="{box.x:.3f}" y="{box.y:.3f}" width="{box.width:.3f}" height="{box.height:.3f}" '
         f'rx="{corner_radius}" style="fill:{fill};stroke:{stroke};stroke-width:{stroke_width}"/>'
     )
 
 
-def polyline(points: list[tuple[float, float]], stroke: str, stroke_width: float, dashed: bool = False) -> str:
+def polyline(
+    points: list[tuple[float, float]],
+    stroke: str,
+    stroke_width: float,
+    dashed: bool = False,
+) -> str:
     path = "M" + " L".join(f"{x:.3f},{y:.3f}" for x, y in points)
     dash = ";stroke-dasharray:0.7,0.5" if dashed else ""
     return f'<path d="{path}" style="fill:none;stroke:{stroke};stroke-width:{stroke_width}{dash}"/>'
@@ -379,22 +442,39 @@ def add_line(layers: Layers, points: list[tuple[float, float]]) -> None:
     layers.add("arrows", polyline(points, INK, LINE_WIDTH))
 
 
-def add_arrow(layers: Layers, points: list[tuple[float, float]], dashed: bool = False) -> None:
+def add_arrow(
+    layers: Layers, points: list[tuple[float, float]], dashed: bool = False
+) -> None:
     """Draws a polyline whose last segment ends in a filled arrowhead touching the final point."""
     tip, previous = points[-1], points[-2]
     dx, dy = tip[0] - previous[0], tip[1] - previous[1]
     length = math.hypot(dx, dy)
-    line_end = (tip[0] - dx / length * ARROWHEAD_LENGTH * 0.8, tip[1] - dy / length * ARROWHEAD_LENGTH * 0.8)
-    layers.add("arrows", polyline(points[:-1] + [line_end], INK, LINE_WIDTH, dashed=dashed))
+    line_end = (
+        tip[0] - dx / length * ARROWHEAD_LENGTH * 0.8,
+        tip[1] - dy / length * ARROWHEAD_LENGTH * 0.8,
+    )
+    layers.add(
+        "arrows", polyline(points[:-1] + [line_end], INK, LINE_WIDTH, dashed=dashed)
+    )
     layers.add("arrows", arrowhead(tip, previous))
 
 
 def add_dot(layers: Layers, x: float, y: float, radius: float) -> None:
-    layers.add("arrows", f'<circle cx="{x:.3f}" cy="{y:.3f}" r="{radius}" style="fill:{INK};stroke:none"/>')
+    layers.add(
+        "arrows",
+        f'<circle cx="{x:.3f}" cy="{y:.3f}" r="{radius}" style="fill:{INK};stroke:none"/>',
+    )
 
 
 def text_element(
-    x: float, y: float, content: str, anchor: str, size: float, font_family: str, rotate: bool = False, color: str = INK
+    x: float,
+    y: float,
+    content: str,
+    anchor: str,
+    size: float,
+    font_family: str,
+    rotate: bool = False,
+    color: str = INK,
 ) -> str:
     rotation = f' transform="rotate(-90 {x:.3f} {y:.3f})"' if rotate else ""
     return (
@@ -404,7 +484,13 @@ def text_element(
 
 
 def add_label(
-    layers: Layers, x: float, y: float, content: str, anchor: str = "middle", size: float = FONT_SIZE, rotate: bool = False
+    layers: Layers,
+    x: float,
+    y: float,
+    content: str,
+    anchor: str = "middle",
+    size: float = FONT_SIZE,
+    rotate: bool = False,
 ) -> None:
     layers.add("labels", text_element(x, y, content, anchor, size, FONT_FAMILY, rotate))
 
@@ -416,13 +502,19 @@ def centred_baseline(centre_y: float, size: float) -> float:
 
 def add_label_above(layers: Layers, box: Box, content: str) -> None:
     """Centres a label above the box, TEXT_GAP clear of it."""
-    add_label(layers, box.centre_x, box.y - TEXT_GAP - DESCENT_RATIO * FONT_SIZE, content)
+    add_label(
+        layers, box.centre_x, box.y - TEXT_GAP - DESCENT_RATIO * FONT_SIZE, content
+    )
 
 
 def add_label_beside(layers: Layers, box: Box, content: str, is_on_right: bool) -> None:
     """Puts a label level with the box, TEXT_GAP clear of its right or left edge."""
-    x, anchor = (box.right + TEXT_GAP, "start") if is_on_right else (box.x - TEXT_GAP, "end")
-    add_label(layers, x, centred_baseline(box.centre_y, FONT_SIZE), content, anchor=anchor)
+    x, anchor = (
+        (box.right + TEXT_GAP, "start") if is_on_right else (box.x - TEXT_GAP, "end")
+    )
+    add_label(
+        layers, x, centred_baseline(box.centre_y, FONT_SIZE), content, anchor=anchor
+    )
 
 
 def subscripted(base: str, index: str) -> str:
@@ -436,16 +528,40 @@ def conditional_label(index: str, variable: str, condition: str) -> str:
 
 
 def add_boxed_label(layers: Layers, box: Box, content: str) -> None:
-    layers.add("boxes", rect(box, INK, LINE_WIDTH, corner_radius=PROCESS_BOX_RADIUS, fill=BACKGROUND))
-    add_label(layers, box.centre_x, centred_baseline(box.centre_y, SMALL_FONT_SIZE), content, size=SMALL_FONT_SIZE)
+    layers.add(
+        "boxes",
+        rect(box, INK, LINE_WIDTH, corner_radius=PROCESS_BOX_RADIUS, fill=BACKGROUND),
+    )
+    add_label(
+        layers,
+        box.centre_x,
+        centred_baseline(box.centre_y, SMALL_FONT_SIZE),
+        content,
+        size=SMALL_FONT_SIZE,
+    )
 
 
 def add_axis(layers: Layers, box: Box, ticks: list[tuple[float, str]]) -> None:
     """Draws x-axis ticks; non-empty tick labels go under their tick."""
     for x, label in ticks:
-        layers.add("axes", polyline([(x, box.bottom), (x, box.bottom + TICK_LENGTH)], INK, HAIRLINE_WIDTH))
+        layers.add(
+            "axes",
+            polyline(
+                [(x, box.bottom), (x, box.bottom + TICK_LENGTH)], INK, HAIRLINE_WIDTH
+            ),
+        )
         if label:
-            layers.add("axes", text_element(x, box.bottom + TICK_LABEL_DROP, label, "middle", SMALL_FONT_SIZE, FONT_FAMILY))
+            layers.add(
+                "axes",
+                text_element(
+                    x,
+                    box.bottom + TICK_LABEL_DROP,
+                    label,
+                    "middle",
+                    SMALL_FONT_SIZE,
+                    FONT_FAMILY,
+                ),
+            )
 
 
 # ---------- plot icons ----------
@@ -466,14 +582,19 @@ def curve(box: Box, density: list[float], color: str) -> str:
     """Draws densities sampled evenly across the box width on the shared density axis, clipped at the box top."""
     count = len(density)
     points = [
-        (box.x + i / (count - 1) * box.width, box.bottom - min(d / DENSITY_AT_FRAME_TOP, 1.0) * box.height)
+        (
+            box.x + i / (count - 1) * box.width,
+            box.bottom - min(d / DENSITY_AT_FRAME_TOP, 1.0) * box.height,
+        )
         for i, d in enumerate(density)
     ]
     return polyline(points, color, CURVE_WIDTH)
 
 
 def gaussian_icon(box: Box, mean: float, deviation: float, color: str) -> str:
-    density = [normal_density(v, mean, deviation) for v in sample_axis(CONTINUOUS_AXIS, 400)]
+    density = [
+        normal_density(v, mean, deviation) for v in sample_axis(CONTINUOUS_AXIS, 400)
+    ]
     return curve(box, density, color)
 
 
@@ -485,7 +606,9 @@ def dirac_icon(box: Box, value: float, color: str) -> str:
 
 def reference_line(box: Box) -> str:
     x = value_to_x(box, DATA_VALUE, CONTINUOUS_AXIS)
-    return polyline([(x, box.y), (x, box.bottom)], TRUTH_COLOR, HAIRLINE_WIDTH, dashed=True)
+    return polyline(
+        [(x, box.y), (x, box.bottom)], TRUTH_COLOR, HAIRLINE_WIDTH, dashed=True
+    )
 
 
 def bar_icons(box: Box, probabilities: list[float]) -> list[str]:
@@ -494,19 +617,34 @@ def bar_icons(box: Box, probabilities: list[float]) -> list[str]:
     elements: list[str] = []
     for k, probability in enumerate(probabilities):
         height = max(probability * box.height * PROBABILITY_FILL_RATIO, 0.12)
-        bar = Box(box.x + k * slot + (slot - bar_width) / 2, box.bottom - height, bar_width, height)
+        bar = Box(
+            box.x + k * slot + (slot - bar_width) / 2,
+            box.bottom - height,
+            bar_width,
+            height,
+        )
         elements.append(rect(bar, "none", 0, fill=class_color(k)))
     return elements
 
 
-def class_marginal_densities(accuracy: float, class_weights: list[float]) -> list[list[float]]:
+def class_marginal_densities(
+    accuracy: float, class_weights: list[float]
+) -> list[list[float]]:
     """Density of each standardised logit y_k / sigma along STANDARDISED_LOGIT_AXIS, for a mixture over classes
     whose component j has weight class_weights[j]."""
     scale = math.sqrt(accuracy * CLASS_COUNT)
     values = sample_axis(STANDARDISED_LOGIT_AXIS, LOGIT_SAMPLE_COUNT)
-    component_means = [[m / scale for m in sender_logit_means(accuracy, j)] for j in range(CLASS_COUNT)]
+    component_means = [
+        [m / scale for m in sender_logit_means(accuracy, j)] for j in range(CLASS_COUNT)
+    ]
     return [
-        [sum(class_weights[j] * normal_density(v, component_means[j][k], 1) for j in range(CLASS_COUNT)) for v in values]
+        [
+            sum(
+                class_weights[j] * normal_density(v, component_means[j][k], 1)
+                for j in range(CLASS_COUNT)
+            )
+            for v in values
+        ]
         for k in range(CLASS_COUNT)
     ]
 
@@ -521,7 +659,9 @@ def logit_to_y(box: Box, value: float) -> float:
     return box.bottom - (clipped - low) / (high - low) * box.height
 
 
-def logit_slot_icons(box: Box, accuracy: float, class_weights: list[float]) -> list[str]:
+def logit_slot_icons(
+    box: Box, accuracy: float, class_weights: list[float]
+) -> list[str]:
     """Draws each class's standardised-logit density sideways in that class's slot."""
     densities = class_marginal_densities(accuracy, class_weights)
     values = sample_axis(STANDARDISED_LOGIT_AXIS, LOGIT_SAMPLE_COUNT)
@@ -530,7 +670,11 @@ def logit_slot_icons(box: Box, accuracy: float, class_weights: list[float]) -> l
     for k, density in enumerate(densities):
         baseline_x = box.x + k * slot + LOGIT_BASELINE_INSET
         points = [
-            (baseline_x + min(d / STANDARD_NORMAL_PEAK, 1.0) * slot * LOGIT_WIDTH_RATIO, logit_to_y(box, v))
+            (
+                baseline_x
+                + min(d / STANDARD_NORMAL_PEAK, 1.0) * slot * LOGIT_WIDTH_RATIO,
+                logit_to_y(box, v),
+            )
             for d, v in zip(density, values)
         ]
         elements.append(polyline(points, class_color(k), CURVE_WIDTH))
@@ -542,12 +686,19 @@ def one_hot(index: int) -> list[float]:
 
 
 def add_value_axis(layers: Layers, box: Box) -> None:
-    add_axis(layers, box, [(value_to_x(box, value, CONTINUOUS_AXIS), "") for value in VALUE_TICKS])
+    add_axis(
+        layers,
+        box,
+        [(value_to_x(box, value, CONTINUOUS_AXIS), "") for value in VALUE_TICKS],
+    )
 
 
 def add_class_axis(layers: Layers, box: Box, is_labelled: bool) -> None:
     slot = box.width / CLASS_COUNT
-    ticks = [(box.x + (k + 0.5) * slot, name if is_labelled else "") for k, name in enumerate(CLASS_NAMES)]
+    ticks = [
+        (box.x + (k + 0.5) * slot, name if is_labelled else "")
+        for k, name in enumerate(CLASS_NAMES)
+    ]
     add_axis(layers, box, ticks)
 
 
@@ -556,7 +707,10 @@ def add_logit_axes(layers: Layers, box: Box) -> None:
     add_class_axis(layers, box, is_labelled=False)
     for value in LOGIT_TICKS:
         y = logit_to_y(box, value)
-        layers.add("axes", polyline([(box.x, y), (box.x - TICK_LENGTH, y)], INK, HAIRLINE_WIDTH))
+        layers.add(
+            "axes",
+            polyline([(box.x, y), (box.x - TICK_LENGTH, y)], INK, HAIRLINE_WIDTH),
+        )
 
 
 # ---------- layout ----------
@@ -592,7 +746,9 @@ def theta_y(position: int) -> float:
         return PRIOR_ROW_Y
     if position == 3:
         return theta_y(2) + ICON_HEIGHT + ELLIPSIS_HEIGHT
-    producing_column = [chain_positions(column)[1] for column in range(len(SHOWN_STEPS))].index(position)
+    producing_column = [
+        chain_positions(column)[1] for column in range(len(SHOWN_STEPS))
+    ].index(position)
     return bottom_row_y(producing_column)
 
 
@@ -605,7 +761,12 @@ def theta_box(position: int, panel: Panel) -> Box:
 
 
 def network_box(panel: Panel, y: float) -> Box:
-    return Box(panel.network_x, y + (ICON_HEIGHT - PROCESS_BOX_HEIGHT) / 2, PROCESS_BOX_WIDTH, PROCESS_BOX_HEIGHT)
+    return Box(
+        panel.network_x,
+        y + (ICON_HEIGHT - PROCESS_BOX_HEIGHT) / 2,
+        PROCESS_BOX_WIDTH,
+        PROCESS_BOX_HEIGHT,
+    )
 
 
 def output_box(panel: Panel, y: float) -> Box:
@@ -623,7 +784,12 @@ def sender_box(panel: Panel, y: float) -> Box:
 def update_box(next_theta: Box) -> Box:
     """The update sits in the theta column, just above the theta_i it produces."""
     top = next_theta.y - UPDATE_TO_THETA_GAP - PROCESS_BOX_HEIGHT
-    return Box(next_theta.centre_x - PROCESS_BOX_WIDTH / 2, top, PROCESS_BOX_WIDTH, PROCESS_BOX_HEIGHT)
+    return Box(
+        next_theta.centre_x - PROCESS_BOX_WIDTH / 2,
+        top,
+        PROCESS_BOX_WIDTH,
+        PROCESS_BOX_HEIGHT,
+    )
 
 
 def data_box(panel: Panel) -> Box:
@@ -631,7 +797,12 @@ def data_box(panel: Panel) -> Box:
 
 
 def step_band(column: int) -> Box:
-    return Box(STEP_BAND_LEFT, band_top(column), STEP_BAND_RIGHT - STEP_BAND_LEFT, STEP_BAND_HEIGHT)
+    return Box(
+        STEP_BAND_LEFT,
+        band_top(column),
+        STEP_BAND_RIGHT - STEP_BAND_LEFT,
+        STEP_BAND_HEIGHT,
+    )
 
 
 # ---------- drawing ----------
@@ -644,7 +815,16 @@ def add_plot_frame(layers: Layers, box: Box) -> None:
 def draw_panel_background(layers: Layers, panel: Panel) -> None:
     """Draws the variable's outlined box, with Bob's columns and Alice's column as two tinted boxes inside it."""
     panel_box = Box(panel.left, PANEL_TOP, PANEL_WIDTH, figure_height() - 2 * PANEL_TOP)
-    layers.add("panels", rect(panel_box, PANEL_OUTLINE, PANEL_OUTLINE_WIDTH, corner_radius=PANEL_RADIUS, fill=PANEL_FILL))
+    layers.add(
+        "panels",
+        rect(
+            panel_box,
+            PANEL_OUTLINE,
+            PANEL_OUTLINE_WIDTH,
+            corner_radius=PANEL_RADIUS,
+            fill=PANEL_FILL,
+        ),
+    )
     strip_height = panel_box.bottom - PADDING - COLUMN_STRIP_TOP
     bob_left = panel.left + PADDING
     bob_right = panel.bob_alice_boundary_x - PADDING / 2
@@ -652,15 +832,28 @@ def draw_panel_background(layers: Layers, panel: Panel) -> None:
     alice_right = panel_box.right - PADDING
     bob = Box(bob_left, COLUMN_STRIP_TOP, bob_right - bob_left, strip_height)
     alice = Box(alice_left, COLUMN_STRIP_TOP, alice_right - alice_left, strip_height)
-    layers.add("panels", rect(bob, "none", 0, corner_radius=COLUMN_STRIP_RADIUS, fill=BOB_FILL))
-    layers.add("panels", rect(alice, "none", 0, corner_radius=COLUMN_STRIP_RADIUS, fill=ALICE_FILL))
+    layers.add(
+        "panels", rect(bob, "none", 0, corner_radius=COLUMN_STRIP_RADIUS, fill=BOB_FILL)
+    )
+    layers.add(
+        "panels",
+        rect(alice, "none", 0, corner_radius=COLUMN_STRIP_RADIUS, fill=ALICE_FILL),
+    )
 
 
 def draw_step_bands(layers: Layers) -> None:
-    layers.add("background", rect(Box(0, 0, FIGURE_WIDTH, figure_height()), "none", 0, fill=BACKGROUND))
+    layers.add(
+        "background",
+        rect(Box(0, 0, FIGURE_WIDTH, figure_height()), "none", 0, fill=BACKGROUND),
+    )
     for column, step in enumerate(SHOWN_STEPS):
         band = step_band(column)
-        layers.add("steps", rect(band, STEP_OUTLINE, STEP_OUTLINE_WIDTH, corner_radius=STEP_BAND_RADIUS))
+        layers.add(
+            "steps",
+            rect(
+                band, STEP_OUTLINE, STEP_OUTLINE_WIDTH, corner_radius=STEP_BAND_RADIUS
+            ),
+        )
         label = "n" if step == STEP_COUNT else str(step)
         add_label(layers, STEP_LABEL_X, band.centre_y, f"i = {label}", rotate=True)
 
@@ -676,10 +869,17 @@ def draw_chain_thetas(layers: Layers, panel: Panel) -> None:
     for position, theta_index in enumerate(CHAIN_THETA_INDICES):
         box = theta_box(position, panel)
         add_plot_frame(layers, box)
-        add_label_beside(layers, box, conditional_label("I", DATA_VARIABLE, subscripted("θ", theta_index)), is_on_right=True)
+        add_label_beside(
+            layers,
+            box,
+            conditional_label("I", DATA_VARIABLE, subscripted("θ", theta_index)),
+            is_on_right=True,
+        )
     ellipsis_start, ellipsis_end = theta_box(2, panel).bottom, theta_box(3, panel).y
     x = panel.theta_x + ICON_WIDTH / 2
-    add_arrow(layers, [(x, ellipsis_start), (x, ellipsis_start + ELLIPSIS_ARROW_LENGTH)])
+    add_arrow(
+        layers, [(x, ellipsis_start), (x, ellipsis_start + ELLIPSIS_ARROW_LENGTH)]
+    )
     middle = (ellipsis_start + ellipsis_end) / 2
     for offset in (-ELLIPSIS_DOT_SPACING, 0.0, ELLIPSIS_DOT_SPACING):
         add_dot(layers, x, middle + offset, ELLIPSIS_DOT_RADIUS)
@@ -691,7 +891,14 @@ def draw_data_bus(layers: Layers, panel: Panel) -> None:
     add_plot_frame(layers, box)
     add_label_beside(layers, box, "x", is_on_right=False)
     last_sender = sender_box(panel, top_row_y(len(SHOWN_STEPS) - 1))
-    add_line(layers, [(box.right, box.centre_y), (panel.bus_x, box.centre_y), (panel.bus_x, last_sender.centre_y)])
+    add_line(
+        layers,
+        [
+            (box.right, box.centre_y),
+            (panel.bus_x, box.centre_y),
+            (panel.bus_x, last_sender.centre_y),
+        ],
+    )
 
 
 def draw_step(layers: Layers, column: int, panel: Panel, is_labelled: bool) -> None:
@@ -709,7 +916,10 @@ def draw_step(layers: Layers, column: int, panel: Panel, is_labelled: bool) -> N
     # The theta column runs straight down: theta_{i-1}, a branch to the network, the update, theta_i.
     centre_y = network.centre_y
     chain_x = previous_theta.centre_x
-    add_arrow(layers, [(chain_x, previous_theta.bottom), (chain_x, centre_y), (network.x, centre_y)])
+    add_arrow(
+        layers,
+        [(chain_x, previous_theta.bottom), (chain_x, centre_y), (network.x, centre_y)],
+    )
     add_dot(layers, chain_x, centre_y, JUNCTION_RADIUS)
     add_arrow(layers, [(chain_x, centre_y), (chain_x, update.y)])
     add_arrow(layers, [(chain_x, update.bottom), (chain_x, next_theta.y)])
@@ -721,24 +931,58 @@ def draw_step(layers: Layers, column: int, panel: Panel, is_labelled: bool) -> N
     is_last_step = column == len(SHOWN_STEPS) - 1
     if not is_last_step:
         add_dot(layers, panel.bus_x, centre_y, JUNCTION_RADIUS)
-    add_arrow(layers, [(sender.centre_x, sender.bottom), (sender.centre_x, update.centre_y), (update.right, update.centre_y)])
+    add_arrow(
+        layers,
+        [
+            (sender.centre_x, sender.bottom),
+            (sender.centre_x, update.centre_y),
+            (update.right, update.centre_y),
+        ],
+    )
 
     # Step i's conditioning, as in the n-step loss of Graves et al. (2025), Section 3.7.
     previous_index, step_index = CHAIN_THETA_INDICES[start], CHAIN_THETA_INDICES[end]
-    previous_theta, previous_time = subscripted("θ", previous_index), subscripted("t", previous_index)
+    previous_theta, previous_time = (
+        subscripted("θ", previous_index),
+        subscripted("t", previous_index),
+    )
     accuracy = subscripted("α", step_index)
     labels = (
-        (output, conditional_label("O", DATA_VARIABLE, f"{previous_theta}; {previous_time}")),
-        (receiver, conditional_label("R", SAMPLE_VARIABLE, f"{previous_theta}; {previous_time}, {accuracy}")),
-        (sender, conditional_label("S", SAMPLE_VARIABLE, f"{DATA_VARIABLE}; {accuracy}")),
+        (
+            output,
+            conditional_label("O", DATA_VARIABLE, f"{previous_theta}; {previous_time}"),
+        ),
+        (
+            receiver,
+            conditional_label(
+                "R", SAMPLE_VARIABLE, f"{previous_theta}; {previous_time}, {accuracy}"
+            ),
+        ),
+        (
+            sender,
+            conditional_label("S", SAMPLE_VARIABLE, f"{DATA_VARIABLE}; {accuracy}"),
+        ),
     )
     for box, label in labels:
         add_label_above(layers, box, label)
 
-    add_label(layers, panel.bob_alice_boundary_x, centre_y - TEXT_GAP, "KL", size=SMALL_FONT_SIZE)
+    add_label(
+        layers,
+        panel.bob_alice_boundary_x,
+        centre_y - TEXT_GAP,
+        "KL",
+        size=SMALL_FONT_SIZE,
+    )
     if is_labelled:
         sample_label_y = update.centre_y + TEXT_GAP + X_HEIGHT_RATIO * SMALL_FONT_SIZE
-        add_label(layers, sender.centre_x - TEXT_GAP, sample_label_y, "y", anchor="end", size=SMALL_FONT_SIZE)
+        add_label(
+            layers,
+            sender.centre_x - TEXT_GAP,
+            sample_label_y,
+            "y",
+            anchor="end",
+            size=SMALL_FONT_SIZE,
+        )
 
 
 def draw_continuous_icons(layers: Layers, column: int, step: ContinuousStep) -> None:
@@ -747,13 +991,30 @@ def draw_continuous_icons(layers: Layers, column: int, step: ContinuousStep) -> 
     y = top_row_y(column)
     deviation = 1 / math.sqrt(step.accuracy)
     previous, current = theta_box(start, panel), theta_box(end, panel)
-    sender, output, receiver = sender_box(panel, y), output_box(panel, y), receiver_box(panel, y)
+    sender, output, receiver = (
+        sender_box(panel, y),
+        output_box(panel, y),
+        receiver_box(panel, y),
+    )
     layers.add("plots", gaussian_icon(sender, DATA_VALUE, deviation, TRUTH_COLOR))
     layers.add("plots", dirac_icon(output, step.prediction, BELIEF_COLOR))
-    layers.add("plots", gaussian_icon(receiver, step.prediction, deviation, BELIEF_COLOR))
+    layers.add(
+        "plots", gaussian_icon(receiver, step.prediction, deviation, BELIEF_COLOR)
+    )
     if start in (0, 3):
-        layers.add("plots", gaussian_icon(previous, step.previous_mean, 1 / math.sqrt(step.previous_precision), BELIEF_COLOR))
-    layers.add("plots", gaussian_icon(current, step.mean, 1 / math.sqrt(step.precision), BELIEF_COLOR))
+        layers.add(
+            "plots",
+            gaussian_icon(
+                previous,
+                step.previous_mean,
+                1 / math.sqrt(step.previous_precision),
+                BELIEF_COLOR,
+            ),
+        )
+    layers.add(
+        "plots",
+        gaussian_icon(current, step.mean, 1 / math.sqrt(step.precision), BELIEF_COLOR),
+    )
     for box in (output, receiver, previous, current):
         layers.add("reference lines", reference_line(box))
     for box in (sender, output, receiver, previous, current):
@@ -764,7 +1025,11 @@ def draw_discrete_icons(layers: Layers, column: int, step: DiscreteStep) -> None
     panel = DISCRETE_PANEL
     start, end = chain_positions(column)
     y = top_row_y(column)
-    sender, output, receiver = sender_box(panel, y), output_box(panel, y), receiver_box(panel, y)
+    sender, output, receiver = (
+        sender_box(panel, y),
+        output_box(panel, y),
+        receiver_box(panel, y),
+    )
     elements = logit_slot_icons(sender, step.accuracy, one_hot(TRUE_CLASS))
     elements += bar_icons(output, step.output)
     elements += logit_slot_icons(receiver, step.accuracy, step.output)
@@ -780,7 +1045,10 @@ def draw_discrete_icons(layers: Layers, column: int, step: DiscreteStep) -> None
 
 
 def draw_data_icons(layers: Layers) -> None:
-    continuous_data, discrete_data = data_box(CONTINUOUS_PANEL), data_box(DISCRETE_PANEL)
+    continuous_data, discrete_data = (
+        data_box(CONTINUOUS_PANEL),
+        data_box(DISCRETE_PANEL),
+    )
     layers.add("plots", dirac_icon(continuous_data, DATA_VALUE, TRUTH_COLOR))
     for element in bar_icons(discrete_data, one_hot(TRUE_CLASS)):
         layers.add("plots", element)
@@ -794,7 +1062,10 @@ def build_figure() -> Layers:
     discrete_steps = run_discrete_chain(rng)
     layers = Layers()
     draw_step_bands(layers)
-    for panel, name in ((CONTINUOUS_PANEL, "Variable 1 (continuous)"), (DISCRETE_PANEL, "Variable 2 (discrete)")):
+    for panel, name in (
+        (CONTINUOUS_PANEL, "Variable 1 (continuous)"),
+        (DISCRETE_PANEL, "Variable 2 (discrete)"),
+    ):
         draw_panel_background(layers, panel)
         draw_header(layers, panel, name)
         draw_chain_thetas(layers, panel)

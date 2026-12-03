@@ -1,31 +1,30 @@
 from __future__ import annotations
 
 import itertools
-from typing import TYPE_CHECKING, Sequence
+import sys
+from collections.abc import Sequence
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import hydra
 import numpy as np
 import numpy.typing as npt
-import torch
-import hydra
-
-from scipy.spatial.distance import pdist
-from scipy.spatial.distance import cdist
-from hydra.experimental import compose
-from hydra import initialize_config_dir
-from pathlib import Path
-from pymatgen.core.structure import Structure
-
 import smact
+import torch
+from hydra import initialize_config_dir
+from hydra.experimental import compose
+from pymatgen.core.structure import Structure
+from scipy.spatial.distance import cdist, pdist
 from smact.screening import pauling_test
 
-import sys
-sys.path.append('.')
+sys.path.append(".")
+
+from torch_geometric.data import DataLoader
 
 from symmbfn.common.constants import CompScalerMeans, CompScalerStds
 from symmbfn.common.data_utils import StandardScaler, chemical_symbols
-from symmbfn.data.dataset import TensorCrystDataset
 from symmbfn.data.datamodule import worker_init_fn
-
-from torch_geometric.data import DataLoader
+from symmbfn.data.dataset import TensorCrystDataset
 
 if TYPE_CHECKING:
     from symmbfn.scripts.compute_metrics import Crystal
@@ -33,75 +32,67 @@ if TYPE_CHECKING:
 CompScaler = StandardScaler(
     means=np.array(CompScalerMeans),
     stds=np.array(CompScalerStds),
-    replace_nan_token=0.)
+    replace_nan_token=0.0,
+)
 
 import os
 
 recommand_step_lr = {
-    'csp':{
-        "perov_5": 5e-7,
-        "carbon_24": 5e-6,
-        "mp_20": 1e-5,
-        "mpts_52": 1e-5
-    },
-    'csp_multi':{
-        "perov_5": 5e-7,
-        "carbon_24": 5e-7,
-        "mp_20": 1e-5,
-        "mpts_52": 1e-5
-    },
-    'gen':{
-        "perov_5": 1e-6,
-        "carbon_24": 1e-5,
-        "mp_20": 5e-6
-    },
+    "csp": {"perov_5": 5e-7, "carbon_24": 5e-6, "mp_20": 1e-5, "mpts_52": 1e-5},
+    "csp_multi": {"perov_5": 5e-7, "carbon_24": 5e-7, "mp_20": 1e-5, "mpts_52": 1e-5},
+    "gen": {"perov_5": 1e-6, "carbon_24": 1e-5, "mp_20": 5e-6},
 }
 
 
 def lattices_to_params_shape(lattices: torch.Tensor):
 
-    lengths = torch.sqrt(torch.sum(lattices ** 2, dim=-1))
+    lengths = torch.sqrt(torch.sum(lattices**2, dim=-1))
     angles = torch.zeros_like(lengths)
     for i in range(3):
         j = (i + 1) % 3
         k = (i + 2) % 3
-        angles[...,i] = torch.clamp(torch.sum(lattices[...,j,:] * lattices[...,k,:], dim = -1) /
-                            (lengths[...,j] * lengths[...,k]), -1., 1.)
+        angles[..., i] = torch.clamp(
+            torch.sum(lattices[..., j, :] * lattices[..., k, :], dim=-1)
+            / (lengths[..., j] * lengths[..., k]),
+            -1.0,
+            1.0,
+        )
     angles = torch.arccos(angles) * 180.0 / np.pi
 
     return lengths, angles
 
+
 def load_data(file_path: str):
-    if file_path[-3:] == 'npy':
+    if file_path[-3:] == "npy":
         data = np.load(file_path, allow_pickle=True).item()
         for k, v in data.items():
-            if k == 'input_data_batch':
+            if k == "input_data_batch":
                 for k1, v1 in data[k].items():
                     data[k][k1] = torch.from_numpy(v1)
             else:
                 data[k] = torch.from_numpy(v).unsqueeze(0)
     else:
-        data = torch.load(file_path, map_location='cpu')
+        data = torch.load(file_path, map_location="cpu")
     return data
 
 
 def get_model_path(eval_model_name: str):
-    #LTODO
+    # LTODO
     import symmbfn
-    model_path = (
-        Path(symmbfn.__file__).parent / 'prop_models' / eval_model_name)
+
+    model_path = Path(symmbfn.__file__).parent / "prop_models" / eval_model_name
     return model_path
 
 
 def load_config(model_path: str | Path):
     with initialize_config_dir(str(model_path)):
-        cfg = compose(config_name='hparams')
+        cfg = compose(config_name="hparams")
     return cfg
 
 
 def load_model(model_path: Path, load_data: bool = False, testing: bool = True):
     with initialize_config_dir(str(model_path)):
-        cfg = compose(config_name='hparams')
+        cfg = compose(config_name="hparams")
         model = hydra.utils.instantiate(
             cfg.model,
             optim=cfg.optim,
@@ -109,22 +100,27 @@ def load_model(model_path: Path, load_data: bool = False, testing: bool = True):
             logging=cfg.logging,
             _recursive_=False,
         )
-        ckpts = list(model_path.glob('*.ckpt'))
+        ckpts = list(model_path.glob("*.ckpt"))
         if len(ckpts) > 0:
             ckpt = None
             for ck in ckpts:
-                if 'last' in ck.parts[-1]:
+                if "last" in ck.parts[-1]:
                     ckpt = str(ck)
             if ckpt is None:
                 ckpt_epochs = np.array(
-                    [int(ckpt.parts[-1].split('-')[0].split('=')[1]) for ckpt in ckpts if 'last' not in ckpt.parts[-1]])
+                    [
+                        int(ckpt.parts[-1].split("-")[0].split("=")[1])
+                        for ckpt in ckpts
+                        if "last" not in ckpt.parts[-1]
+                    ]
+                )
                 ckpt = str(ckpts[ckpt_epochs.argsort()[-1]])
         hparams = os.path.join(model_path, "hparams.yaml")
         print(ckpt)
         model = model.load_from_checkpoint(ckpt, hparams_file=hparams, strict=False)
         try:
-            model.lattice_scaler = torch.load(model_path / 'lattice_scaler.pt')
-            model.scaler = torch.load(model_path / 'prop_scaler.pt')
+            model.lattice_scaler = torch.load(model_path / "lattice_scaler.pt")
+            model.scaler = torch.load(model_path / "prop_scaler.pt")
         except:
             pass
 
@@ -133,7 +129,7 @@ def load_model(model_path: Path, load_data: bool = False, testing: bool = True):
                 cfg.data.datamodule, _recursive_=False, scaler_path=model_path
             )
             if testing:
-                datamodule.setup('test')
+                datamodule.setup("test")
                 test_loader = datamodule.test_dataloader()[0]
             else:
                 datamodule.setup()
@@ -147,7 +143,13 @@ def load_model(model_path: Path, load_data: bool = False, testing: bool = True):
 
 
 def get_crystals_list(
-        frac_coords: torch.Tensor, atom_types: torch.Tensor, syms: torch.Tensor, ks: torch.Tensor, spacegroups: torch.Tensor, num_atoms: torch.Tensor):
+    frac_coords: torch.Tensor,
+    atom_types: torch.Tensor,
+    syms: torch.Tensor,
+    ks: torch.Tensor,
+    spacegroups: torch.Tensor,
+    num_atoms: torch.Tensor,
+):
     """
     args:
         frac_coords: (num_atoms, 3)
@@ -156,8 +158,8 @@ def get_crystals_list(
         angles: (num_crystals)
         num_atoms: (num_crystals)
     """
-    #assert frac_coords.size(0) == atom_types.size(0) == num_atoms.sum()
-    #assert lengths.size(0) == angles.size(0) == num_atoms.size(0)
+    # assert frac_coords.size(0) == atom_types.size(0) == num_atoms.sum()
+    # assert lengths.size(0) == angles.size(0) == num_atoms.size(0)
 
     start_idx = 0
     crystal_array_list = []
@@ -165,22 +167,30 @@ def get_crystals_list(
     for batch_idx, num_atom in enumerate(num_atoms.tolist()):
         cur_frac_coords = frac_coords.narrow(0, start_idx, num_atom)
         cur_atom_types = atom_types.narrow(0, start_idx, num_atom)
-        cur_syms = syms.narrow(0,start_idx, num_atom)
+        cur_syms = syms.narrow(0, start_idx, num_atom)
         cur_spacegroup = spacegroups[batch_idx]
         cur_ks = ks[batch_idx]
 
-        crystal_array_list.append({
-            'frac_coords': cur_frac_coords.detach().cpu(),
-            'atom_types': cur_atom_types.detach().cpu(), #.astype('int32'),
-            'syms': cur_syms.detach().cpu(),
-            'ks': cur_ks.detach().cpu(),
-            'spacegroup': cur_spacegroup.detach().cpu()
-        })
+        crystal_array_list.append(
+            {
+                "frac_coords": cur_frac_coords.detach().cpu(),
+                "atom_types": cur_atom_types.detach().cpu(),  # .astype('int32'),
+                "syms": cur_syms.detach().cpu(),
+                "ks": cur_ks.detach().cpu(),
+                "spacegroup": cur_spacegroup.detach().cpu(),
+            }
+        )
         start_idx = start_idx + num_atom
     return crystal_array_list
 
+
 def get_data_crystals_list(
-        frac_coords: torch.Tensor, atom_types: torch.Tensor, lengths: torch.Tensor, angles: torch.Tensor, num_atoms: torch.Tensor):
+    frac_coords: torch.Tensor,
+    atom_types: torch.Tensor,
+    lengths: torch.Tensor,
+    angles: torch.Tensor,
+    num_atoms: torch.Tensor,
+):
     """
     args:
         frac_coords: (num_atoms, 3)
@@ -200,18 +210,24 @@ def get_data_crystals_list(
         cur_lengths = lengths[batch_idx]
         cur_angles = angles[batch_idx]
 
-        crystal_array_list.append({
-            'frac_coords': cur_frac_coords.detach().cpu().numpy(),
-            'atom_types': cur_atom_types.detach().cpu().numpy(),
-            'lengths': cur_lengths.detach().cpu().numpy(),
-            'angles': cur_angles.detach().cpu().numpy(),
-        })
+        crystal_array_list.append(
+            {
+                "frac_coords": cur_frac_coords.detach().cpu().numpy(),
+                "atom_types": cur_atom_types.detach().cpu().numpy(),
+                "lengths": cur_lengths.detach().cpu().numpy(),
+                "angles": cur_angles.detach().cpu().numpy(),
+            }
+        )
         start_idx = start_idx + num_atom
     return crystal_array_list
 
-def smact_validity(comp: Sequence[int], count: Sequence[int],
-                   use_pauling_test: bool = True,
-                   include_alloys: bool = True):
+
+def smact_validity(
+    comp: Sequence[int],
+    count: Sequence[int],
+    use_pauling_test: bool = True,
+    include_alloys: bool = True,
+):
     elem_symbols = tuple([chemical_symbols[elem] for elem in comp])
     space = smact.element_dictionary(elem_symbols)
     smact_elems = [e[1] for e in space.items()]
@@ -237,7 +253,8 @@ def smact_validity(comp: Sequence[int], count: Sequence[int],
         stoichs = [(c,) for c in count]
         # Test for charge balance
         cn_e, cn_r = smact.neutral_ratios(
-            ox_states, stoichs=stoichs, threshold=threshold)
+            ox_states, stoichs=stoichs, threshold=threshold
+        )
         # Electronegativity test
         if cn_e:
             if use_pauling_test:
@@ -256,8 +273,7 @@ def smact_validity(comp: Sequence[int], count: Sequence[int],
 def structure_validity(crystal: Structure, cutoff: float = 0.5):
     dist_mat = crystal.distance_matrix
     # Pad diagonal with a large number
-    dist_mat = dist_mat + np.diag(
-        np.ones(dist_mat.shape[0]) * (cutoff + 10.))
+    dist_mat = dist_mat + np.diag(np.ones(dist_mat.shape[0]) * (cutoff + 10.0))
     if dist_mat.min() < cutoff or crystal.volume < 0.1:
         return False
     else:
@@ -271,7 +287,9 @@ def get_fp_pdist(fp_array: npt.NDArray[np.float64] | list[npt.NDArray[np.float64
     return fp_pdists.mean()
 
 
-def prop_model_eval(eval_model_name: str, crystal_array_list: list[dict[str, npt.NDArray[np.generic]]]):
+def prop_model_eval(
+    eval_model_name: str, crystal_array_list: list[dict[str, npt.NDArray[np.generic]]]
+):
 
     model_path = get_model_path(eval_model_name)
 
@@ -279,9 +297,13 @@ def prop_model_eval(eval_model_name: str, crystal_array_list: list[dict[str, npt
     cfg = load_config(model_path)
 
     dataset = TensorCrystDataset(
-        crystal_array_list, cfg.data.niggli, cfg.data.primitive,
-        cfg.data.graph_method, cfg.data.preprocess_workers,
-        cfg.data.lattice_scale_method)
+        crystal_array_list,
+        cfg.data.niggli,
+        cfg.data.primitive,
+        cfg.data.graph_method,
+        cfg.data.preprocess_workers,
+        cfg.data.lattice_scale_method,
+    )
 
     dataset.scaler = model.scaler.copy()
 
@@ -290,7 +312,8 @@ def prop_model_eval(eval_model_name: str, crystal_array_list: list[dict[str, npt
         shuffle=False,
         batch_size=256,
         num_workers=0,
-        worker_init_fn=worker_init_fn)
+        worker_init_fn=worker_init_fn,
+    )
 
     model.eval()
 
@@ -306,7 +329,10 @@ def prop_model_eval(eval_model_name: str, crystal_array_list: list[dict[str, npt
     return all_preds.tolist()
 
 
-def filter_fps(struc_fps: Sequence[npt.NDArray[np.float64] | None], comp_fps: Sequence[list[float] | None]):
+def filter_fps(
+    struc_fps: Sequence[npt.NDArray[np.float64] | None],
+    comp_fps: Sequence[list[float] | None],
+):
     assert len(struc_fps) == len(comp_fps)
 
     filtered_struc_fps, filtered_comp_fps = [], []
@@ -318,8 +344,13 @@ def filter_fps(struc_fps: Sequence[npt.NDArray[np.float64] | None], comp_fps: Se
     return filtered_struc_fps, filtered_comp_fps
 
 
-def compute_cov(crys: Sequence[Crystal], gt_crys: Sequence[Crystal],
-                struc_cutoff: float, comp_cutoff: float, num_gen_crystals: int | None = None):
+def compute_cov(
+    crys: Sequence[Crystal],
+    gt_crys: Sequence[Crystal],
+    struc_cutoff: float,
+    comp_cutoff: float,
+    num_gen_crystals: int | None = None,
+):
     struc_fps = [c.struct_fp for c in crys]
     comp_fps = [c.comp_fp for c in crys]
     gt_struc_fps = [c.struct_fp for c in gt_crys]
@@ -350,27 +381,34 @@ def compute_cov(crys: Sequence[Crystal], gt_crys: Sequence[Crystal],
     comp_recall_dist = comp_pdist.min(axis=0)
     comp_precision_dist = comp_pdist.min(axis=1)
 
-    cov_recall = np.mean(np.logical_and(
-        struc_recall_dist <= struc_cutoff,
-        comp_recall_dist <= comp_cutoff))
-    cov_precision = np.sum(np.logical_and(
-        struc_precision_dist <= struc_cutoff,
-        comp_precision_dist <= comp_cutoff)) / num_gen_crystals
+    cov_recall = np.mean(
+        np.logical_and(
+            struc_recall_dist <= struc_cutoff, comp_recall_dist <= comp_cutoff
+        )
+    )
+    cov_precision = (
+        np.sum(
+            np.logical_and(
+                struc_precision_dist <= struc_cutoff, comp_precision_dist <= comp_cutoff
+            )
+        )
+        / num_gen_crystals
+    )
 
     metrics_dict = {
-        'cov_recall': cov_recall,
-        'cov_precision': cov_precision,
-        'amsd_recall': np.mean(struc_recall_dist),
-        'amsd_precision': np.mean(struc_precision_dist),
-        'amcd_recall': np.mean(comp_recall_dist),
-        'amcd_precision': np.mean(comp_precision_dist),
+        "cov_recall": cov_recall,
+        "cov_precision": cov_precision,
+        "amsd_recall": np.mean(struc_recall_dist),
+        "amsd_precision": np.mean(struc_precision_dist),
+        "amcd_recall": np.mean(comp_recall_dist),
+        "amcd_precision": np.mean(comp_precision_dist),
     }
 
     combined_dist_dict = {
-        'struc_recall_dist': struc_recall_dist.tolist(),
-        'struc_precision_dist': struc_precision_dist.tolist(),
-        'comp_recall_dist': comp_recall_dist.tolist(),
-        'comp_precision_dist': comp_precision_dist.tolist(),
+        "struc_recall_dist": struc_recall_dist.tolist(),
+        "struc_precision_dist": struc_precision_dist.tolist(),
+        "comp_recall_dist": comp_recall_dist.tolist(),
+        "comp_precision_dist": comp_precision_dist.tolist(),
     }
 
     return metrics_dict, combined_dist_dict

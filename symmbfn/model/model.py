@@ -1,13 +1,13 @@
 from __future__ import annotations
 
+import copy
+
+import hydra
 import pytorch_lightning as pl
 import torch
-import copy
-import hydra
 from torch_geometric.data import Batch
-from symmbfn.scripts.eval_utils import lattices_to_params_shape
-DEVICE = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
 
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 class BaseModule(pl.LightningModule):
@@ -18,7 +18,6 @@ class BaseModule(pl.LightningModule):
         if hasattr(self.hparams, "model"):
             self._data = self.hparams.data
             self._hparams = self.hparams.model
-
 
     def configure_optimizers(self):
         opt = hydra.utils.instantiate(
@@ -32,19 +31,16 @@ class BaseModule(pl.LightningModule):
         return {"optimizer": opt, "lr_scheduler": scheduler, "monitor": "val_loss"}
 
 
-
-
-
 class CrystalDNG(BaseModule):
     def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)
-        
-        #self.cfg = config
+
+        # self.cfg = config
         # [ time, h_t, pos_t, edge_index]
         self.train_losses = []
         # self.logger.log_hyperparams(self.cfg.todict())
         self.cost_coord = self.hparams.cost_coord
-        self.cost_type= self.hparams.cost_type
+        self.cost_type = self.hparams.cost_type
         self.cost_lattice = self.hparams.cost_lattice
         self.cost_sym = self.hparams.cost_sym
         self.val_repeats = self.hparams.val_repeats
@@ -52,7 +48,7 @@ class CrystalDNG(BaseModule):
         self.bfn = hydra.utils.instantiate(self.hparams.bfn)
 
     def forward(self, data: Batch):
-        outputs ={}
+        outputs = {}
         segment_ids = data.batch
         num_atoms = data.num_atoms
         num_crystals = num_atoms.size(0)
@@ -60,23 +56,23 @@ class CrystalDNG(BaseModule):
         spacegroup = data.spacegroup
         n_nodes = data.batch.shape[0]
         theta_chain = self.bfn(
-                n_nodes=n_nodes,
-                num_atoms=num_atoms,
-                num_crystals=num_crystals,
-                segment_ids=segment_ids,
-                spacegroup=spacegroup,
-                prop=prop,
-            )
-        outputs['num_atoms'] = num_atoms
-        outputs['frac_coords'], h, lattices, syms = theta_chain[-1]
-        outputs['atom_types'] = torch.argmax(h, dim=1)
-        outputs['ks'] = lattices
-        outputs['syms'] = syms
+            n_nodes=n_nodes,
+            num_atoms=num_atoms,
+            num_crystals=num_crystals,
+            segment_ids=segment_ids,
+            spacegroup=spacegroup,
+            prop=prop,
+        )
+        outputs["num_atoms"] = num_atoms
+        outputs["frac_coords"], h, lattices, syms = theta_chain[-1]
+        outputs["atom_types"] = torch.argmax(h, dim=1)
+        outputs["ks"] = lattices
+        outputs["syms"] = syms
 
         return outputs, theta_chain
 
     def training_step(self, data: Batch, batch_idx: int):
-        
+
         segment_ids = data.batch
         frac_coords = data.asym_coords
         lengths = data.lengths
@@ -85,30 +81,43 @@ class CrystalDNG(BaseModule):
         types = data.asym_species
         num_crystals = num_atoms.size(0)
         spacegroup = data.spacegroup
-        site_syms= data.site_syms
+        site_syms = data.site_syms
         ks = data.ks
         prop = data.prop
 
-        #different time for all crystals
+        # different time for all crystals
         t = torch.rand([num_crystals, 1], dtype=frac_coords.dtype, device=types.device)
-        
+
         pos_loss, type_loss, lattice_loss, sym_loss, _ = self.bfn.loss_one_step(
-            t, x=types, pos=frac_coords, ks=ks, num_atoms=num_atoms, spacegroup=spacegroup, site_syms=site_syms, segment_ids=segment_ids, prop=prop
+            t,
+            x=types,
+            pos=frac_coords,
+            ks=ks,
+            num_atoms=num_atoms,
+            spacegroup=spacegroup,
+            site_syms=site_syms,
+            segment_ids=segment_ids,
+            prop=prop,
         )
         sym_loss = torch.mean(sym_loss)
         pos_loss = torch.mean(pos_loss)
         type_loss = torch.mean(type_loss)
         lattice_loss = torch.mean(lattice_loss)
-        loss = self.cost_coord * pos_loss + self.cost_type * type_loss + self.cost_lattice * lattice_loss + self.cost_sym *sym_loss
+        loss = (
+            self.cost_coord * pos_loss
+            + self.cost_type * type_loss
+            + self.cost_lattice * lattice_loss
+            + self.cost_sym * sym_loss
+        )
 
         self.train_losses.append(loss)
 
         log_dict = {
-            'loss': loss,
-            'lattice_loss': lattice_loss,
-            'coord_loss': pos_loss,
-            'type_loss': type_loss,
-            'sym_loss': sym_loss
+            "loss": loss,
+            "lattice_loss": lattice_loss,
+            "coord_loss": pos_loss,
+            "type_loss": type_loss,
+            "sym_loss": sym_loss,
         }
 
         self.log_dict(
@@ -169,9 +178,9 @@ class CrystalDNG(BaseModule):
             batch.angles,
             batch.batch,  # [n_nodes]
         )
-        
+
         spacegroup = batch.spacegroup
-        site_syms= batch.site_syms
+        site_syms = batch.site_syms
         ks = batch.ks
         prop = batch.prop
         num_atoms = batch.asym_num_atoms
@@ -182,32 +191,43 @@ class CrystalDNG(BaseModule):
         batch_lattice_loss = torch.tensor([], device=DEVICE)
         batch_sym_loss = torch.tensor([], device=DEVICE)
 
-
         for _ in range(self.val_repeats):
             t = torch.rand(
-                    [num_crystals, 1], dtype=frac_coords.dtype, device=types.device
-                )
+                [num_crystals, 1], dtype=frac_coords.dtype, device=types.device
+            )
             pos_loss, type_loss, lattice_loss, sym_loss, _ = self.bfn.loss_one_step(
-                t, x=types, pos=frac_coords, ks=ks, num_atoms=num_atoms, spacegroup=spacegroup, site_syms=site_syms, segment_ids=segment_ids, prop=prop
+                t,
+                x=types,
+                pos=frac_coords,
+                ks=ks,
+                num_atoms=num_atoms,
+                spacegroup=spacegroup,
+                site_syms=site_syms,
+                segment_ids=segment_ids,
+                prop=prop,
             )
             batch_pos_loss = torch.cat((batch_pos_loss, pos_loss))
             batch_type_loss = torch.cat((batch_type_loss, type_loss))
             batch_lattice_loss = torch.cat((batch_lattice_loss, lattice_loss))
             batch_sym_loss = torch.cat((batch_sym_loss, sym_loss))
 
-
         pos_loss = torch.mean(batch_pos_loss)
         type_loss = torch.mean(batch_type_loss)
         lattice_loss = torch.mean(batch_lattice_loss)
         sym_loss = torch.mean(batch_sym_loss)
-        loss = self.cost_coord * pos_loss + self.cost_type * type_loss + self.cost_lattice * lattice_loss +  self.cost_sym * sym_loss
+        loss = (
+            self.cost_coord * pos_loss
+            + self.cost_type * type_loss
+            + self.cost_lattice * lattice_loss
+            + self.cost_sym * sym_loss
+        )
 
         log_dict = {
-            'val_loss': loss,
-            'val_lattice_loss': lattice_loss,
-            'val_coord_loss': pos_loss,
-            'val_type_loss': type_loss,
-            'val_sym_loss': sym_loss,
+            "val_loss": loss,
+            "val_lattice_loss": lattice_loss,
+            "val_coord_loss": pos_loss,
+            "val_type_loss": type_loss,
+            "val_sym_loss": sym_loss,
         }
         self.log_dict(
             log_dict,
@@ -224,15 +244,14 @@ class CrystalDNG(BaseModule):
         else:
             epoch_loss = torch.stack([x for x in self.train_losses]).mean()
         print(f"epoch_loss: {epoch_loss}")
-        
+
         self.train_losses = []
 
-    
 
 class CrystalCSP(BaseModule):
     def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)
-        
+
         self.train_losses = []
         # self.logger.log_hyperparams(self.cfg.todict())
         self.cost_coord = self.hparams.cost_coord
@@ -243,7 +262,7 @@ class CrystalCSP(BaseModule):
         self.bfn = hydra.utils.instantiate(self.hparams.bfn)
 
     def forward(self, data: Batch):
-        outputs ={}
+        outputs = {}
         segment_ids = data.batch
         num_atoms = data.asym_num_atoms
         num_crystals = num_atoms.size(0)
@@ -251,24 +270,24 @@ class CrystalCSP(BaseModule):
         spacegroup = data.spacegroup
         n_nodes = data.batch.shape[0]
         theta_chain = self.bfn(
-                n_nodes=n_nodes,
-                num_atoms=num_atoms,
-                num_crystals=num_crystals,
-                segment_ids=segment_ids,
-                spacegroup=spacegroup,
-                types=data.asym_species,
-                prop=prop,
-            )
-        outputs['num_atoms'] = num_atoms
-        outputs['frac_coords'], h, lattices, syms = theta_chain[-1]
-        outputs['atom_types'] = data.asym_species
-        outputs['ks'] = lattices
-        outputs['syms'] = syms
+            n_nodes=n_nodes,
+            num_atoms=num_atoms,
+            num_crystals=num_crystals,
+            segment_ids=segment_ids,
+            spacegroup=spacegroup,
+            types=data.asym_species,
+            prop=prop,
+        )
+        outputs["num_atoms"] = num_atoms
+        outputs["frac_coords"], h, lattices, syms = theta_chain[-1]
+        outputs["atom_types"] = data.asym_species
+        outputs["ks"] = lattices
+        outputs["syms"] = syms
 
         return outputs, theta_chain
 
     def training_step(self, data: Batch, batch_idx: int):
-        
+
         segment_ids = data.batch
         frac_coords = data.asym_coords
         lengths = data.lengths
@@ -277,28 +296,40 @@ class CrystalCSP(BaseModule):
         types = data.asym_species
         num_crystals = num_atoms.size(0)
         spacegroup = data.spacegroup
-        site_syms= data.site_syms
+        site_syms = data.site_syms
         ks = data.ks
         prop = data.prop
 
-        #different time for all crystals
+        # different time for all crystals
         t = torch.rand([num_crystals, 1], dtype=frac_coords.dtype, device=types.device)
-        
+
         pos_loss, lattice_loss, sym_loss, _ = self.bfn.loss_one_step(
-            t, x=types, pos=frac_coords, ks=ks, num_atoms=num_atoms, spacegroup=spacegroup, site_syms=site_syms, segment_ids=segment_ids, prop=prop
+            t,
+            x=types,
+            pos=frac_coords,
+            ks=ks,
+            num_atoms=num_atoms,
+            spacegroup=spacegroup,
+            site_syms=site_syms,
+            segment_ids=segment_ids,
+            prop=prop,
         )
         sym_loss = torch.mean(sym_loss)
         pos_loss = torch.mean(pos_loss)
         lattice_loss = torch.mean(lattice_loss)
-        loss = self.cost_coord * pos_loss  + self.cost_lattice * lattice_loss + self.cost_sym *sym_loss
+        loss = (
+            self.cost_coord * pos_loss
+            + self.cost_lattice * lattice_loss
+            + self.cost_sym * sym_loss
+        )
 
         self.train_losses.append(loss)
 
         log_dict = {
-            'loss': loss,
-            'lattice_loss': lattice_loss,
-            'coord_loss': pos_loss,
-            'sym_loss': sym_loss
+            "loss": loss,
+            "lattice_loss": lattice_loss,
+            "coord_loss": pos_loss,
+            "sym_loss": sym_loss,
         }
 
         self.log_dict(
@@ -359,9 +390,9 @@ class CrystalCSP(BaseModule):
             batch.angles,
             batch.batch,  # [n_nodes]
         )
-        
+
         spacegroup = batch.spacegroup
-        site_syms= batch.site_syms
+        site_syms = batch.site_syms
         ks = batch.ks
         prop = batch.prop
         num_atoms = batch.asym_num_atoms
@@ -371,29 +402,39 @@ class CrystalCSP(BaseModule):
         batch_lattice_loss = torch.tensor([], device=DEVICE)
         batch_sym_loss = torch.tensor([], device=DEVICE)
 
-
         for _ in range(self.val_repeats):
             t = torch.rand(
-                    [num_crystals, 1], dtype=frac_coords.dtype, device=types.device
-                )
-            pos_loss,  lattice_loss, sym_loss, _ = self.bfn.loss_one_step(
-                t, x=types, pos=frac_coords, ks=ks, num_atoms=num_atoms, spacegroup=spacegroup, site_syms=site_syms, segment_ids=segment_ids, prop=prop
+                [num_crystals, 1], dtype=frac_coords.dtype, device=types.device
+            )
+            pos_loss, lattice_loss, sym_loss, _ = self.bfn.loss_one_step(
+                t,
+                x=types,
+                pos=frac_coords,
+                ks=ks,
+                num_atoms=num_atoms,
+                spacegroup=spacegroup,
+                site_syms=site_syms,
+                segment_ids=segment_ids,
+                prop=prop,
             )
             batch_pos_loss = torch.cat((batch_pos_loss, pos_loss))
             batch_lattice_loss = torch.cat((batch_lattice_loss, lattice_loss))
             batch_sym_loss = torch.cat((batch_sym_loss, sym_loss))
 
-
         pos_loss = torch.mean(batch_pos_loss)
         lattice_loss = torch.mean(batch_lattice_loss)
         sym_loss = torch.mean(batch_sym_loss)
-        loss = self.cost_coord * pos_loss  + self.cost_lattice * lattice_loss +  self.cost_sym * sym_loss
+        loss = (
+            self.cost_coord * pos_loss
+            + self.cost_lattice * lattice_loss
+            + self.cost_sym * sym_loss
+        )
 
         log_dict = {
-            'val_loss': loss,
-            'val_lattice_loss': lattice_loss,
-            'val_coord_loss': pos_loss,
-            'val_sym_loss': sym_loss,
+            "val_loss": loss,
+            "val_lattice_loss": lattice_loss,
+            "val_coord_loss": pos_loss,
+            "val_sym_loss": sym_loss,
         }
         self.log_dict(
             log_dict,
@@ -410,5 +451,5 @@ class CrystalCSP(BaseModule):
         else:
             epoch_loss = torch.stack([x for x in self.train_losses]).mean()
         print(f"epoch_loss: {epoch_loss}")
-        
+
         self.train_losses = []

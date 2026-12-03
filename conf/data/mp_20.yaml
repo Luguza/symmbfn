@@ -19,7 +19,7 @@ early_stopping_patience: 500
 teacher_forcing_max_epoch: 500
 
 
-normalizer_dict: 
+normalizer_dict:
     pos: 1.0
     one_hot: 1.0
     types: 100
