@@ -10,6 +10,7 @@ preprocess_workers: 30
 readout: mean
 max_atoms: 20
 otf_graph: false
+eval_model_name: carbon
 scaling: true
 
 normalizer_dict:

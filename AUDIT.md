@@ -85,7 +85,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   - **Fix:** Call `pl.seed_everything(cfg.train.random_seed)` in `main`. Call it with a fixed seed in the generation and metrics scripts.
   - **If we skip it:** You cannot reproduce a number in the thesis.
 
-- [ ] **9. MP-20 is hard-coded in the generation metrics**
+- [x] **9. MP-20 is hard-coded in the generation metrics**
   ([compute_metrics.py:676](symmbfn/scripts/compute_metrics.py#L676))
   - **What this is:** `GenEval` picks its coverage cutoffs (`COV_Cutoffs`) by dataset name.
   - **Problem:** `run` always passes `'mp20'`. The README offers `data=perov`, but carbon/perov models are then scored with MP-20 cutoffs (struc 0.4 and comp 10 instead of 0.2 and 4).

@@ -675,7 +675,8 @@ def run(path: str, gt_path: str):
     gt_crys = p_map(get_gt_crys_ori, csv["cif"])
     # gt_crys = [get_gt_crys_ori(x) for x in csv['cif']]
     print(len(gt_crys))
-    eval = GenEval(gen_crys, gt_crys, n_samples=1000, eval_model_name="mp20")
+    eval_model_name = load_config(path).data.eval_model_name
+    eval = GenEval(gen_crys, gt_crys, n_samples=1000, eval_model_name=eval_model_name)
     gen_metrics = eval.get_metrics()
     eval.n_elem_plot(path)
     eval.densitiy_plot(path)
