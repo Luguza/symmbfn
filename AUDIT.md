@@ -38,7 +38,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   - **Fix:** Delete those two lines.
   - **If we skip it:** The reported match rate and RMS come from a subset.
 
-- [ ] **3. Generation, evaluation and metrics crash on import**
+- [x] **3. Generation, evaluation and metrics crash on import**
   ([symmbfn/model/symmbfn_train.py:5](symmbfn/model/symmbfn_train.py#L5))
   - **What this is:** The setuptools shim that torch 1.9's tensorboard import needs.
   - **Problem:** Only the training script loads the shim. Without it, `import pytorch_lightning` fails with `AttributeError: module 'distutils' has no attribute 'version'` (reproduced in the `symmbfn` env).
