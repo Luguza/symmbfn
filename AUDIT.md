@@ -61,14 +61,14 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   - **Fix:** Put a version tag in `save_path` (e.g. `train_ks2.pt`) in the data configs, and change it whenever preprocessing changes.
   - **If we skip it:** Fix 1 has no effect on kcist until someone deletes the files by hand.
 
-- [ ] **6. Evaluation loads the last checkpoint, not the best one**
+- [x] **6. Evaluation loads the last checkpoint, not the best one**
   ([symmbfn/scripts/eval_utils.py:106-108](symmbfn/scripts/eval_utils.py#L106-L108))
   - **What this is:** `load_model` picks which `.ckpt` file to load.
   - **Problem:** It prefers `last.ckpt`. Early stopping waits 500 validation checks (every 5 epochs), so `last` can be up to 2,500 epochs past the best `val_loss`.
   - **Fix:** Skip `last` and load the `ModelCheckpoint` top-1 file.
   - **If we skip it:** The metrics describe a worse model than the one you trained.
 
-- [ ] **7. Wrong weights load without an error**
+- [ ] **7. Wrong weights load without an error** — *skipped for now:* no checkpoint mismatch exists today; revisit with the next change to `load_model`.
   ([symmbfn/scripts/eval_utils.py:120](symmbfn/scripts/eval_utils.py#L120))
   - **What this is:** `load_from_checkpoint(..., strict=False)`.
   - **Problem:** If the config and checkpoint disagree (e.g. a renamed layer), the missing layers stay random and nothing warns you.
@@ -176,4 +176,4 @@ Left out as minor:
 - `RecEval` passes a validity list that `process_one` ignores.
 - `.squeeze()` in the samplers breaks for a 1-atom batch.
 - `view(-1, 15, 13)` ignores `max_axes`/`max_syms`.
-- `load_model` raises `NameError` on `ckpt` when the model folder has no `.ckpt` file, not a clear error ([eval_utils.py:103-120](symmbfn/scripts/eval_utils.py#L103-L120)).
+- ~~`load_model` raises `NameError` on `ckpt` when the model folder has no `.ckpt` file, not a clear error.~~ Fixed with finding 6.

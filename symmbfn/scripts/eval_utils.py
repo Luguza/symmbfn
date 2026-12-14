@@ -100,21 +100,13 @@ def load_model(model_path: Path, load_data: bool = False, testing: bool = True):
             logging=cfg.logging,
             _recursive_=False,
         )
-        ckpts = list(model_path.glob("*.ckpt"))
-        if len(ckpts) > 0:
-            ckpt = None
-            for ck in ckpts:
-                if "last" in ck.parts[-1]:
-                    ckpt = str(ck)
-            if ckpt is None:
-                ckpt_epochs = np.array(
-                    [
-                        int(ckpt.parts[-1].split("-")[0].split("=")[1])
-                        for ckpt in ckpts
-                        if "last" not in ckpt.parts[-1]
-                    ]
-                )
-                ckpt = str(ckpts[ckpt_epochs.argsort()[-1]])
+        # ModelCheckpoint keeps last.ckpt plus the top-1 checkpoint by val_loss.
+        best_ckpts = [ck for ck in model_path.glob("*.ckpt") if "last" not in ck.name]
+        if len(best_ckpts) != 1:
+            raise FileNotFoundError(
+                f"Expected one best checkpoint in {model_path}, found {best_ckpts}"
+            )
+        ckpt = str(best_ckpts[0])
         hparams = os.path.join(model_path, "hparams.yaml")
         print(ckpt)
         model = model.load_from_checkpoint(ckpt, hparams_file=hparams, strict=False)
