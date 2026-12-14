@@ -14,7 +14,6 @@ export PATH="$HOME/micromamba/envs/symmbfn/bin:$PATH"
 
 # DataLoader workers otherwise hit "Too many open files".
 ulimit -n "$(ulimit -Hn)"
-mkdir -p wandb
 
 # Offline unless WANDB_MODE=online is exported (needs `wandb login`). Logger kwarg and
 # env var must agree, or wandb 0.10.33 crashes in wandb.init.

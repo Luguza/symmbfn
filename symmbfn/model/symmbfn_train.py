@@ -22,7 +22,7 @@ from pytorch_lightning.callbacks import (
 )
 from pytorch_lightning.loggers import WandbLogger
 
-from symmbfn.common.utils import PROJECT_ROOT
+from symmbfn.common.utils import PROJECT_ROOT, get_env
 
 warnings.filterwarnings("ignore")
 
@@ -93,6 +93,8 @@ def main(cfg: DictConfig):
 
     callbacks: list[Callback] = build_callbacks(cfg=cfg)
 
+    # wandb 0.10.33 falls back to the system temp folder if WANDB_DIR does not exist.
+    Path(get_env("WANDB_DIR")).mkdir(parents=True, exist_ok=True)
     wandb_config = cfg.logging.wandb
     wandb_logger = WandbLogger(
         **wandb_config,

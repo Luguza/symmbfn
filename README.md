@@ -11,7 +11,7 @@ The framework supports two tasks:
 
 ## Installation
 
-We recommend [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html) for environment management.
+We recommend [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html) for environment management. If `micromamba activate` reports `Shell not initialized`, run `micromamba shell init --shell bash` once and open a new shell.
 
 ```bash
 micromamba env create -f env_gpu.yml
@@ -29,7 +29,7 @@ Copy or create a `.env` file in the project root and set the following paths:
 ```bash
 PROJECT_ROOT=/path/to/symmbfn
 HYDRA_JOBS=/path/to/hydra/outputs
-WABDB_DIR=/path/to/wandb
+WANDB_DIR=/path/to/wandb
 ```
 
 These are loaded automatically at runtime.
