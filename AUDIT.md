@@ -162,7 +162,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
 
 ## Nice to have
 
-- [ ] **16. Duplicate epoch-loss tracking**
+- [x] **16. Duplicate epoch-loss tracking**
   ([model.py:113](symmbfn/model/model.py#L113), [model.py:241-248](symmbfn/model/model.py#L241-L248))
   - `train_losses` collects every step's loss with its autograd graph attached and prints the mean. `log_dict(on_epoch=True)` already logs the same value.
   - **Fix:** Delete the list and `on_train_epoch_end` in both models.

@@ -35,7 +35,6 @@ class CrystalDNG(BaseModule):
 
         # self.cfg = config
         # [ time, h_t, pos_t, edge_index]
-        self.train_losses = []
         # self.logger.log_hyperparams(self.cfg.todict())
         self.cost_coord = self.hparams.cost_coord
         self.cost_type = self.hparams.cost_type
@@ -109,8 +108,6 @@ class CrystalDNG(BaseModule):
             + self.cost_lattice * lattice_loss
             + self.cost_sym * sym_loss
         )
-
-        self.train_losses.append(loss)
 
         log_dict = {
             "loss": loss,
@@ -199,21 +196,11 @@ class CrystalDNG(BaseModule):
 
         return loss
 
-    def on_train_epoch_end(self) -> None:
-        if len(self.train_losses) == 0:
-            epoch_loss = 0
-        else:
-            epoch_loss = torch.stack([x for x in self.train_losses]).mean()
-        print(f"epoch_loss: {epoch_loss}")
-
-        self.train_losses = []
-
 
 class CrystalCSP(BaseModule):
     def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__(*args, **kwargs)
 
-        self.train_losses = []
         # self.logger.log_hyperparams(self.cfg.todict())
         self.cost_coord = self.hparams.cost_coord
         self.cost_lattice = self.hparams.cost_lattice
@@ -283,8 +270,6 @@ class CrystalCSP(BaseModule):
             + self.cost_lattice * lattice_loss
             + self.cost_sym * sym_loss
         )
-
-        self.train_losses.append(loss)
 
         log_dict = {
             "loss": loss,
@@ -364,12 +349,3 @@ class CrystalCSP(BaseModule):
         )
 
         return loss
-
-    def on_train_epoch_end(self) -> None:
-        if len(self.train_losses) == 0:
-            epoch_loss = 0
-        else:
-            epoch_loss = torch.stack([x for x in self.train_losses]).mean()
-        print(f"epoch_loss: {epoch_loss}")
-
-        self.train_losses = []
