@@ -171,7 +171,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   ([README.md:77](README.md#L77))
   - It says `beta1` is 0.25 and `beta1_sym` is 2.5. The DNG config has 0.75 and 1.5. CSP differs again: `beta1_sym` 2 and `sample_steps` 500, not 100.
 
-- [ ] **18. No Slurm log folder in fresh copies**
+- [x] **18. No Slurm log folder in fresh copies**
   ([slurm/train.sbatch:9](slurm/train.sbatch#L9))
   - `logs/` is gitignored, and Slurm does not create the `--output` folder. On a new machine, the first job fails and writes no log.
   - **Fix:** Add `mkdir -p slurm/logs` to the usage comment.

@@ -1,5 +1,6 @@
 #!/bin/bash
-# Train on kcist: sbatch slurm/train.sbatch [hydra overrides]
+# Train on kcist. First time on a machine: mkdir -p slurm/logs
+# Usage: sbatch slurm/train.sbatch [hydra overrides], e.g. model=csp data=perov
 #SBATCH --job-name=symmbfn
 #SBATCH --partition=small
 #SBATCH --gres=gpu:1
