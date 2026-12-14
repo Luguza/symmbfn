@@ -29,7 +29,7 @@ def csp(loader: DataLoader, model: CrystalCSP, num_evals: int):
     input_num_atoms = torch.tensor([], dtype=int)
     input_atom_types = torch.tensor([])
     with torch.no_grad():
-        for idx, batch in enumerate(loader):
+        for batch in loader:
             input_num_atoms = torch.cat((input_num_atoms, batch.num_atoms))
             input_angles = torch.cat((input_angles, batch.angles))
             input_lengths = torch.cat((input_lengths, batch.lengths))
@@ -50,8 +50,6 @@ def csp(loader: DataLoader, model: CrystalCSP, num_evals: int):
             ks.append(outputs["ks"].detach().cpu())
 
             # input_data_list = input_data_list + batch.to_data_list()
-            if idx > 1:
-                break
 
         spacegroups = torch.cat(spacegroups, dim=0)
         frac_coords = torch.cat(frac_coords, dim=0)

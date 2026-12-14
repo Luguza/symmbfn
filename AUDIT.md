@@ -31,7 +31,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
     On the same 300 crystals, the round-trip error drops to 1.6e-13, and 0/300 break their mask. Afterwards, delete the cached `data/*/*_ori.pt` files wherever they exist, **including kcist**. None are cached locally now.
   - **If we skip it:** Every model trained so far learned distorted lattices for these crystal systems, and the generation and CSP metrics carry the error.
 
-- [ ] **2. CSP evaluation scores only the first 3 batches**
+- [x] **2. CSP evaluation scores only the first 3 batches**
   ([symmbfn/scripts/evaluate.py:53-54](symmbfn/scripts/evaluate.py#L53-L54))
   - **What this is:** `csp()` loops over the test loader and reconstructs each crystal.
   - **Problem:** A leftover `if idx > 1: break` stops after 3 batches × 256 = 768 of the 9,046 MP-20 test crystals.
