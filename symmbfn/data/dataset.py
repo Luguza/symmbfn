@@ -3,8 +3,6 @@ from __future__ import annotations
 import os
 
 import hydra
-import numpy as np
-import numpy.typing as npt
 import omegaconf
 import pandas as pd
 import torch
@@ -14,7 +12,6 @@ from torch_geometric.data import Batch, Data
 
 from symmbfn.common.data_utils import (
     preprocess,
-    preprocess_tensors,
 )
 from symmbfn.common.utils import PROJECT_ROOT
 
@@ -109,65 +106,6 @@ class CrystDataset(Dataset):
 
     def __repr__(self) -> str:
         return f"CrystDataset({self.name=}, {self.path=})"
-
-
-class TensorCrystDataset(Dataset):
-    def __init__(
-        self,
-        crystal_array_list: list[dict[str, npt.NDArray[np.generic]]],
-        niggli: bool,
-        primitive: bool,
-        graph_method: str,
-        preprocess_workers: int,
-        **kwargs: object,
-    ):
-        super().__init__()
-        self.niggli = niggli
-        self.primitive = primitive
-        self.graph_method = graph_method
-
-        self.cached_data = preprocess_tensors(
-            crystal_array_list,
-            niggli=self.niggli,
-            primitive=self.primitive,
-            graph_method=self.graph_method,
-        )
-
-    def __len__(self) -> int:
-        return len(self.cached_data)
-
-    def __getitem__(self, index: int):
-        data_dict = self.cached_data[index]
-
-        (
-            frac_coords,
-            atom_types,
-            lengths,
-            angles,
-            edge_indices,
-            to_jimages,
-            num_atoms,
-        ) = data_dict["graph_arrays"]
-        # atom_coords are fractional coordinates
-        # edge_index is incremented during batching
-        # https://pytorch-geometric.readthedocs.io/en/latest/notes/batching.html
-        data = Data(
-            frac_coords=torch.Tensor(frac_coords),
-            atom_types=torch.LongTensor(atom_types),
-            lengths=torch.Tensor(lengths).view(1, -1),
-            angles=torch.Tensor(angles).view(1, -1),
-            edge_index=torch.LongTensor(
-                edge_indices.T
-            ).contiguous(),  # shape (2, num_edges)
-            to_jimages=torch.LongTensor(to_jimages),
-            num_atoms=num_atoms,
-            num_bonds=edge_indices.shape[0],
-            num_nodes=num_atoms,  # special attribute used for batching in pytorch geometric
-        )
-        return data
-
-    def __repr__(self) -> str:
-        return f"TensorCrystDataset(len: {len(self.cached_data)})"
 
 
 @hydra.main(config_path=str(PROJECT_ROOT / "conf"), config_name="default")

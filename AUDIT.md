@@ -134,7 +134,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   - **Fix:** Delete it (80 lines).
   - **If we skip it:** It misleads anyone who reads it.
 
-- [ ] **14. About 1,100 lines of unused code** (no callers found by grep)
+- [x] **14. About 1,100 lines of unused code** (no callers found by grep)
   - [symmbfn/model/callbacks/basic.py](symmbfn/model/callbacks/basic.py): never imported (489 lines). *Kept on purpose:* `EMACallback` and `Gradient_clip` may be wired in later.
   - 12 functions in `data_utils.py` (419 lines): `min_distance_sqr_pbc`, `mard`, `batch_accuracy_precision_recall`, `refine_spacegroup`, `lengths_angles_to_volume`, `lattice_matrix_to_params`, `cart_to_frac_coords`, `radius_graph_pbc_wrapper`, `radius_graph_pbc_`, `preprocess_tensors`, `add_scaled_lattice_prop`, `get_scaler_from_data_list`.
   - `TensorCrystDataset` + `prop_model_eval`: would crash anyway. They unpack 7 values, but `build_crystal_graph` now returns 8. `prop_model_eval` also passes 6 positional arguments to `TensorCrystDataset.__init__`, which takes 5 ([eval_utils.py:299](symmbfn/scripts/eval_utils.py#L299)).

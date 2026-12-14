@@ -7,7 +7,6 @@ import pickle
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from itertools import cycle
-from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
@@ -59,11 +58,6 @@ for spacegroup in range(1, 231):
             wp.get_site_symmetry_object().to_one_hot()
         )
 
-Percentiles = {
-    "mp20": np.array([-3.17562208, -2.82196882, -2.52814761]),
-    "carbon": np.array([-154.527093, -154.45865733, -154.44206825]),
-    "perovskite": np.array([0.43924842, 0.61202443, 0.7364607]),
-}
 
 COV_Cutoffs = {
     "mp20": {"struc": 0.4, "comp": 10.0},
@@ -520,15 +514,6 @@ class GenEval:
         return metrics
 
 
-def get_file_paths(root_path: str, task: str, label: str = "", suffix: str = "pt"):
-    if args.label == "":
-        out_name = f"eval_{task}.{suffix}"
-    else:
-        out_name = f"eval_{task}_{label}.{suffix}"
-    out_name = os.path.join(root_path, out_name)
-    return out_name
-
-
 def get_crystal_array_list(file_path: str, batch_idx: int = 0):
     data = load_data(file_path)
     if batch_idx == -1:
@@ -595,51 +580,6 @@ def get_gt_crys_ori(cif: str):
         "angles": np.array(lattice.angles),
     }
     return Crystal(crys_array_dict, dataset=True)
-
-
-def main(args: argparse.Namespace):
-    all_metrics = {}
-
-    cfg = load_config(args.root_path)
-    eval_model_name = cfg.data.eval_model_name
-
-    if "gen" in args.tasks:
-        gen_file_path = get_file_paths(args.root_path, "gen", args.label)
-        recon_file_path = get_file_paths(args.root_path, "recon", args.label)
-        crys_array_list, _ = get_crystal_array_list(gen_file_path)
-        gen_crys = p_map(lambda x: Crystal(x), crys_array_list)
-        if "recon" not in args.tasks:
-            _, true_crystal_array_list = get_crystal_array_list(recon_file_path)
-            gt_crys = p_map(lambda x: Crystal(x), true_crystal_array_list)
-        csv = pd.read_csv(args.gt_file)
-        gt_crys = p_map(get_gt_crys_ori, csv["cif"])
-        gen_evaluator = GenEval(gen_crys, gt_crys, eval_model_name=eval_model_name)
-        gen_metrics = gen_evaluator.get_metrics()
-        all_metrics.update(gen_metrics)
-
-    print(all_metrics)
-
-    if args.label == "":
-        metrics_out_file = "eval_metrics.json"
-    else:
-        metrics_out_file = f"eval_metrics_{args.label}.json"
-    metrics_out_file = os.path.join(args.root_path, metrics_out_file)
-
-    # only overwrite metrics computed in the new run.
-    if Path(metrics_out_file).exists():
-        with open(metrics_out_file) as f:
-            written_metrics = json.load(f)
-            if isinstance(written_metrics, dict):
-                written_metrics.update(all_metrics)
-            else:
-                with open(metrics_out_file, "w") as f:
-                    json.dump(all_metrics, f)
-        if isinstance(written_metrics, dict):
-            with open(metrics_out_file, "w") as f:
-                json.dump(written_metrics, f)
-    else:
-        with open(metrics_out_file, "w") as f:
-            json.dump(all_metrics, f)
 
 
 def save_results(batch_results: object, batch_index: int, folder_path: str):

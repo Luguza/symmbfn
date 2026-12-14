@@ -862,49 +862,6 @@ def preprocess(
     return ordered_results
 
 
-def preprocess_tensors(
-    crystal_array_list: list[dict[str, npt.NDArray[np.generic]]],
-    niggli: bool,
-    primitive: bool,
-    graph_method: str,
-):
-    def process_one(
-        batch_idx: int,
-        crystal_array: dict[str, npt.NDArray[np.generic]],
-        niggli: bool,
-        primitive: bool,
-        graph_method: str,
-    ):
-        frac_coords = crystal_array["frac_coords"]
-        atom_types = crystal_array["atom_types"]
-        lengths = crystal_array["lengths"]
-        angles = crystal_array["angles"]
-        crystal = Structure(
-            lattice=Lattice.from_parameters(*(lengths.tolist() + angles.tolist())),
-            species=atom_types,
-            coords=frac_coords,
-            coords_are_cartesian=False,
-        )
-        graph_arrays = build_crystal_graph(crystal, graph_method)
-        result_dict = {
-            "batch_idx": batch_idx,
-            "graph_arrays": graph_arrays,
-        }
-        return result_dict
-
-    unordered_results = p_umap(
-        process_one,
-        list(range(len(crystal_array_list))),
-        crystal_array_list,
-        [niggli] * len(crystal_array_list),
-        [primitive] * len(crystal_array_list),
-        [graph_method] * len(crystal_array_list),
-        num_cpus=30,
-    )
-    ordered_results = list(sorted(unordered_results, key=lambda x: x["batch_idx"]))
-    return ordered_results
-
-
 class StandardScaler:
     """A :class:`StandardScaler` normalizes the features of a dataset.
     When it is fit on a dataset, the :class:`StandardScaler` learns the

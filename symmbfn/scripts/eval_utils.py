@@ -20,12 +20,9 @@ from smact.screening import pauling_test
 
 sys.path.append(".")
 
-from torch_geometric.data import DataLoader
 
 from symmbfn.common.constants import CompScalerMeans, CompScalerStds
 from symmbfn.common.data_utils import StandardScaler, chemical_symbols
-from symmbfn.data.datamodule import worker_init_fn
-from symmbfn.data.dataset import TensorCrystDataset
 
 if TYPE_CHECKING:
     from symmbfn.scripts.compute_metrics import Crystal
@@ -39,12 +36,6 @@ CompScaler = StandardScaler(
 )
 
 import os
-
-recommand_step_lr = {
-    "csp": {"perov_5": 5e-7, "carbon_24": 5e-6, "mp_20": 1e-5, "mpts_52": 1e-5},
-    "csp_multi": {"perov_5": 5e-7, "carbon_24": 5e-7, "mp_20": 1e-5, "mpts_52": 1e-5},
-    "gen": {"perov_5": 1e-6, "carbon_24": 1e-5, "mp_20": 5e-6},
-}
 
 
 def lattices_to_params_shape(lattices: torch.Tensor):
@@ -77,14 +68,6 @@ def load_data(file_path: str):
     else:
         data = torch.load(file_path, map_location="cpu")
     return data
-
-
-def get_model_path(eval_model_name: str):
-    # LTODO
-    import symmbfn
-
-    model_path = Path(symmbfn.__file__).parent / "prop_models" / eval_model_name
-    return model_path
 
 
 def load_config(model_path: str | Path):
@@ -280,48 +263,6 @@ def get_fp_pdist(fp_array: npt.NDArray[np.float64] | list[npt.NDArray[np.float64
         fp_array = np.array(fp_array)
     fp_pdists = pdist(fp_array)
     return fp_pdists.mean()
-
-
-def prop_model_eval(
-    eval_model_name: str, crystal_array_list: list[dict[str, npt.NDArray[np.generic]]]
-):
-
-    model_path = get_model_path(eval_model_name)
-
-    model, _, _ = load_model(model_path)
-    cfg = load_config(model_path)
-
-    dataset = TensorCrystDataset(
-        crystal_array_list,
-        cfg.data.niggli,
-        cfg.data.primitive,
-        cfg.data.graph_method,
-        cfg.data.preprocess_workers,
-        cfg.data.lattice_scale_method,
-    )
-
-    dataset.scaler = model.scaler.copy()
-
-    loader = DataLoader(
-        dataset,
-        shuffle=False,
-        batch_size=256,
-        num_workers=0,
-        worker_init_fn=worker_init_fn,
-    )
-
-    model.eval()
-
-    all_preds = []
-
-    for batch in loader:
-        preds = model(batch)
-        model.scaler.match_device(preds)
-        scaled_preds = model.scaler.inverse_transform(preds)
-        all_preds.append(scaled_preds.detach().cpu().numpy())
-
-    all_preds = np.concatenate(all_preds, axis=0).squeeze(1)
-    return all_preds.tolist()
 
 
 def filter_fps(
