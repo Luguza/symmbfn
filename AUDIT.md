@@ -2,7 +2,7 @@
 
 **Scope:** whole repo. **Load assumed:** one person, single-GPU Slurm jobs on kcist plus offline eval scripts.
 
-**Verdict:** fix 1 first (then retrain), with 5 so the fix reaches kcist, then 2 and 3.
+**Verdict:** fix 1 first (then delete the kcist cache and retrain), then 2 and 3.
 **Lean:** about -1,500 lines possible (about 1,190 to delete, about 300 from merging CSP/DNG).
 
 **Not checked:**
@@ -28,7 +28,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
     ```python
     S = scipy.linalg.logm(L @ L.T) / 2
     ```
-    On the same 300 crystals, the round-trip error drops to 1.6e-13, and 0/300 break their mask. Afterwards, delete the cached `data/*/*_ori.pt` files wherever they exist, **including kcist** (see 5). None are cached locally now.
+    On the same 300 crystals, the round-trip error drops to 1.6e-13, and 0/300 break their mask. Afterwards, delete the cached `data/*/*_ori.pt` files wherever they exist, **including kcist**. None are cached locally now.
   - **If we skip it:** Every model trained so far learned distorted lattices for these crystal systems, and the generation and CSP metrics carry the error.
 
 - [ ] **2. CSP evaluation scores only the first 3 batches**
@@ -54,7 +54,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
 
 ## Should fix
 
-- [ ] **5. The dataset cache never notices code or setting changes**
+- [x] **5. The dataset cache never notices code or setting changes** — *not needed:* preprocessing rarely changes, so a manual `rm data/*/*_ori.pt` on kcist before the retrain is enough.
   ([symmbfn/data/dataset.py:53-54](symmbfn/data/dataset.py#L53-L54))
   - **What this is:** Preprocessing results are saved to `train_ori.pt` and reused.
   - **Problem:** The code checks only that the file exists. After fix 1, or a change to `niggli`, `tol` or `primitive`, it silently trains on the old data.
@@ -108,7 +108,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   - **Fix:** Move `interdependency_modeling`, the coordinate/lattice/symmetry update steps and `validation_step` into `bfnBase`/`BaseModule`. Keep only the atom-type parts in DNG.
   - **If we skip it:** The two variants drift apart.
 
-- [ ] **12. The lattice encoding has no test**
+- [x] **12. The lattice encoding has no test**
   ([symmbfn/common/data_utils.py:116-159](symmbfn/common/data_utils.py#L116-L159))
   - **What this is:** The `ks` math is the core of the symmetry handling.
   - **Problem:** Finding 1 went unnoticed because nothing checks it.
