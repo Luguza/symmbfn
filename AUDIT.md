@@ -153,6 +153,13 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   - **If we skip it:** The current config uses `fc`, so nothing breaks today. Setting `edge_style: knn` crashes on the first batch.
   - **Restoring the import is not enough (checked 2026-12-14):** kNN then crashes in `gen_edges` ([cspnet.py:333](symmbfn/model/cspnet/cspnet.py#L333)). Its `einsum` expects 3×3 lattice matrices, as in DiffCSP, but SymmBFN passes the 6 `ks`. Either adapt it (convert `ks` to matrices first) or delete the kNN path with finding 14.
 
+- [ ] **20. The coordinate noise prediction is shifted by its own input**
+  ([bfn_dng.py:145](symmbfn/model/bfn/bfn_dng.py#L145), [bfn_csp.py:141](symmbfn/model/bfn/bfn_csp.py#L141); found 2026-12-14 while writing docstrings)
+  - **What this is:** `interdependency_modeling` turns the network's noise estimate into a data prediction: `x_pred = mu / gamma - sqrt((1 - gamma) / gamma) * eps_pred`.
+  - **Problem:** The lattice uses the network output as `eps_pred` directly. The coordinates use `coord_final + mu_pos_t`, the output plus the current input mean. That is inconsistent with the lattice and with the formula. It may be a deliberate residual parameterisation, but nothing documents it.
+  - **Fix:** First find out whether it is intended (ask Laura, or check the paper). If not, use `eps_coord_pred = coord_final`, retrain and compare. Do it with finding 11, so it changes in one place.
+  - **If we skip it:** The coordinate head may learn a harder target than needed. No crash, so it stays invisible.
+
 ## Nice to have
 
 - [ ] **16. Duplicate epoch-loss tracking**
@@ -172,6 +179,14 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
 - [ ] **19. Trim the setuptools shim comment**
   ([symmbfn/model/symmbfn_train.py:1-4](symmbfn/model/symmbfn_train.py#L1-L4))
   - Make it one line. The history belongs in the commit message.
+
+- [ ] **21. Misleading parameters and names in the BFN classes**
+  ([bfn_dng.py](symmbfn/model/bfn/bfn_dng.py), [bfn_csp.py](symmbfn/model/bfn/bfn_csp.py); found 2026-12-14 while writing docstrings)
+  - `smooth`, `pred_type` (constructor) and `inference` (`interdependency_modeling`) are never read.
+  - `segment_ids` defaults to `None`, but every method needs it: `t.index_select(0, None)` crashes.
+  - `forward` returns the final coordinate and ks *predictions* under the names `mu_pos_final` and `mu_lattice_final`.
+  - `forward` is the sampler; `sample` would say so. It is what `self.bfn(...)` calls, so rename it with finding 11.
+  - **Fix:** Drop the unused parameters, make `segment_ids` required, rename the variables. Best done with finding 11.
 
 Left out as minor:
 - `RecEval` passes a validity list that `process_one` ignores.

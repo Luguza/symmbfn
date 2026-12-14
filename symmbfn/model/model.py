@@ -86,16 +86,18 @@ class CrystalDNG(BaseModule):
         # different time for all crystals
         t = torch.rand([num_crystals, 1], dtype=frac_coords.dtype, device=types.device)
 
-        pos_loss, type_loss, lattice_loss, sym_loss, _ = self.bfn.loss_one_step(
-            t,
-            x=types,
-            pos=frac_coords,
-            ks=ks,
-            num_atoms=num_atoms,
-            spacegroup=spacegroup,
-            site_syms=site_syms,
-            segment_ids=segment_ids,
-            prop=prop,
+        pos_loss, type_loss, lattice_loss, sym_loss, _ = (
+            self.bfn.continuous_time_losses(
+                t,
+                x=types,
+                pos=frac_coords,
+                ks=ks,
+                num_atoms=num_atoms,
+                spacegroup=spacegroup,
+                site_syms=site_syms,
+                segment_ids=segment_ids,
+                prop=prop,
+            )
         )
         sym_loss = torch.mean(sym_loss)
         pos_loss = torch.mean(pos_loss)
@@ -152,16 +154,18 @@ class CrystalDNG(BaseModule):
             t = torch.rand(
                 [num_crystals, 1], dtype=frac_coords.dtype, device=types.device
             )
-            pos_loss, type_loss, lattice_loss, sym_loss, _ = self.bfn.loss_one_step(
-                t,
-                x=types,
-                pos=frac_coords,
-                ks=ks,
-                num_atoms=num_atoms,
-                spacegroup=spacegroup,
-                site_syms=site_syms,
-                segment_ids=segment_ids,
-                prop=prop,
+            pos_loss, type_loss, lattice_loss, sym_loss, _ = (
+                self.bfn.continuous_time_losses(
+                    t,
+                    x=types,
+                    pos=frac_coords,
+                    ks=ks,
+                    num_atoms=num_atoms,
+                    spacegroup=spacegroup,
+                    site_syms=site_syms,
+                    segment_ids=segment_ids,
+                    prop=prop,
+                )
             )
             batch_pos_loss = torch.cat((batch_pos_loss, pos_loss))
             batch_type_loss = torch.cat((batch_type_loss, type_loss))
@@ -260,7 +264,7 @@ class CrystalCSP(BaseModule):
         # different time for all crystals
         t = torch.rand([num_crystals, 1], dtype=frac_coords.dtype, device=types.device)
 
-        pos_loss, lattice_loss, sym_loss, _ = self.bfn.loss_one_step(
+        pos_loss, lattice_loss, sym_loss, _ = self.bfn.continuous_time_losses(
             t,
             x=types,
             pos=frac_coords,
@@ -322,7 +326,7 @@ class CrystalCSP(BaseModule):
             t = torch.rand(
                 [num_crystals, 1], dtype=frac_coords.dtype, device=types.device
             )
-            pos_loss, lattice_loss, sym_loss, _ = self.bfn.loss_one_step(
+            pos_loss, lattice_loss, sym_loss, _ = self.bfn.continuous_time_losses(
                 t,
                 x=types,
                 pos=frac_coords,

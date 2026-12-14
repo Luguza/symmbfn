@@ -35,9 +35,10 @@ The upstream repos (txie-93/cdvae, jiaor17/DiffCSP, jiaor17/DiffCSP-PP) still ha
   `CSPNet.gen_edges` expects 3×3 lattices, not `ks` (AUDIT finding 15).
 - `compute_metrics.run_csp`: CSP metrics. No CLI entry; the script's `__main__` only calls `run` (DNG).
 - `compute_metrics.save_results`, `SITE_SYMM_DIM`: no callers.
-- `model/bfn/bfn_base.py`: `discrete_time_loss_for_continuous_data`,
-  `continuous_time_loss_for_discretised_data`, `discrete_time_loss_for_discrete_data`,
-  `continuous_cyclic_var_bayesian_update` (wraps only the noise, not the mean). No callers (AUDIT 14d).
+- `model/bfn/bfn_base.py`, **commented out**: `discrete_time_loss_for_continuous_data`
+  (n-step loss, never debugged), `continuous_time_loss_for_discretised_data` (same formula as the
+  continuous loss), `discrete_time_loss_for_discrete_data` (empty stub),
+  `continuous_cyclic_var_bayesian_update` (buggy: wraps only the noise, not the mean). AUDIT 14d.
 
 ## Ideas not implemented
 
