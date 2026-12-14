@@ -127,7 +127,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
     ```
   - **If we skip it:** The next lattice change can break it again without a warning.
 
-- [ ] **13. Dead, broken `test_step`**
+- [x] **13. Dead, broken `test_step`**
   ([model.py:131-170](symmbfn/model/model.py#L131-L170), [model.py:343-382](symmbfn/model/model.py#L343-L382))
   - **What this is:** Code copied from a molecule BFN.
   - **Problem:** It uses `self.cfg`, `batch.charges` and `self.charge_decode`, none of which exist. It crashes if `trainer.test` is ever called.
@@ -151,6 +151,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   - **Problem:** The import `from torch_scatter import segment_coo, segment_csr` is commented out. `radius_graph_pbc`, `get_max_neighbors_mask` and `repeat_blocks` still call both functions. Found by Pylance (`reportUndefinedVariable`).
   - **Fix:** Restore the import. `torch_scatter` is installed, and `cspnet.py` already imports `scatter` from it.
   - **If we skip it:** The current config uses `fc`, so nothing breaks today. Setting `edge_style: knn` crashes on the first batch.
+  - **Restoring the import is not enough (checked 2026-12-14):** kNN then crashes in `gen_edges` ([cspnet.py:333](symmbfn/model/cspnet/cspnet.py#L333)). Its `einsum` expects 3×3 lattice matrices, as in DiffCSP, but SymmBFN passes the 6 `ks`. Either adapt it (convert `ks` to matrices first) or delete the kNN path with finding 14.
 
 ## Nice to have
 

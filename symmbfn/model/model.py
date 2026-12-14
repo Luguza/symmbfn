@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import copy
-
 import hydra
 import pytorch_lightning as pl
 import torch
@@ -127,47 +125,6 @@ class CrystalDNG(BaseModule):
             prog_bar=True,
         )
         return loss
-
-    def test_step(self, batch: Batch, batch_idx: int):
-        sample_steps = self.cfg.bfn.sample_steps
-        n_nodes = batch.pos.shape[0]
-        h, charges, x, edge_index, segment_ids = (
-            batch.x,  # [n_nodes, n_features]
-            batch.charges,  # [n_nodes, 1]
-            batch.pos,  # [n_nodes, 3]
-            batch.edge_index,  # [2, edge_num]
-            batch.batch,  # [n_nodes]
-        )
-        num_molecules = batch.idx.shape[0]
-        # print("train_step",batch.charges)
-        h = charges
-        # print("h",h,h[:,-1:])
-        in_data = []
-        out_data = []
-        for i in range(1, sample_steps + 1):
-            t = torch.ones((n_nodes, 1)).to(self.device) * (i - 1) / sample_steps
-            t = torch.clamp(t, min=self.cfg.dynamics.t_min)
-            posloss, charge_loss, assets = self.dynamics.loss_one_step(
-                t, x=h, pos=x, edge_index=edge_index, segment_ids=segment_ids
-            )
-            (mu_coord, mu_charge, coord_pred, k_hat, gamma_coord, gamma_charge) = assets
-            in_atom_type = self.charge_decode(mu_charge)
-            out_atom_type = self.charge_decode(k_hat)
-
-            in_batch = copy.deepcopy(batch)
-            out_batch = copy.deepcopy(batch)
-
-            in_batch.x, in_batch.pos = in_atom_type, mu_coord
-            out_batch.x, out_batch.pos = out_atom_type, coord_pred
-
-            in_data_list = in_batch.to_data_list()
-            out_data_list = out_batch.to_data_list()
-            in_data.append(in_data_list)
-            out_data.append(out_data_list)
-        in_data = list(zip(*in_data))
-        out_data = list(zip(*out_data))
-        assert len(in_data) == len(out_data) == num_molecules
-        return {"in_data": in_data, "out_data": out_data}
 
     @torch.no_grad()
     def validation_step(self, batch: Batch, batch_idx: int):
@@ -339,47 +296,6 @@ class CrystalCSP(BaseModule):
             prog_bar=True,
         )
         return loss
-
-    def test_step(self, batch: Batch, batch_idx: int):
-        sample_steps = self.cfg.bfn.sample_steps
-        n_nodes = batch.pos.shape[0]
-        h, charges, x, edge_index, segment_ids = (
-            batch.x,  # [n_nodes, n_features]
-            batch.charges,  # [n_nodes, 1]
-            batch.pos,  # [n_nodes, 3]
-            batch.edge_index,  # [2, edge_num]
-            batch.batch,  # [n_nodes]
-        )
-        num_molecules = batch.idx.shape[0]
-        # print("train_step",batch.charges)
-        h = charges
-        # print("h",h,h[:,-1:])
-        in_data = []
-        out_data = []
-        for i in range(1, sample_steps + 1):
-            t = torch.ones((n_nodes, 1)).to(self.device) * (i - 1) / sample_steps
-            t = torch.clamp(t, min=self.cfg.dynamics.t_min)
-            posloss, charge_loss, assets = self.bfn.loss_one_step(
-                t, x=h, pos=x, edge_index=edge_index, segment_ids=segment_ids
-            )
-            (mu_coord, mu_charge, coord_pred, k_hat, gamma_coord, gamma_charge) = assets
-            in_atom_type = self.charge_decode(mu_charge)
-            out_atom_type = self.charge_decode(k_hat)
-
-            in_batch = copy.deepcopy(batch)
-            out_batch = copy.deepcopy(batch)
-
-            in_batch.x, in_batch.pos = in_atom_type, mu_coord
-            out_batch.x, out_batch.pos = out_atom_type, coord_pred
-
-            in_data_list = in_batch.to_data_list()
-            out_data_list = out_batch.to_data_list()
-            in_data.append(in_data_list)
-            out_data.append(out_data_list)
-        in_data = list(zip(*in_data))
-        out_data = list(zip(*out_data))
-        assert len(in_data) == len(out_data) == num_molecules
-        return {"in_data": in_data, "out_data": out_data}
 
     @torch.no_grad()
     def validation_step(self, batch: Batch, batch_idx: int):
