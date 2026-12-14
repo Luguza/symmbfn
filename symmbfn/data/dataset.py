@@ -30,8 +30,6 @@ class CrystDataset(Dataset):
         graph_method: ValueNode,
         preprocess_workers: ValueNode,
         save_path: ValueNode,
-        data_augmentation: ValueNode,
-        scaling: ValueNode,
         **kwargs: object,
     ):
         super().__init__()
@@ -42,8 +40,6 @@ class CrystDataset(Dataset):
         self.niggli = niggli
         self.primitive = primitive
         self.graph_method = graph_method
-        self.data_augmentation = data_augmentation
-        self.scaling = scaling
 
         self.preprocess(save_path, preprocess_workers, prop)
 
@@ -85,10 +81,6 @@ class CrystDataset(Dataset):
         # edge_index is incremented during batching
         # https://pytorch-geometric.readthedocs.io/en/latest/notes/batching.html
         frac_coords = torch.Tensor(frac_coords)
-        if self.data_augmentation:
-            frac_coords = (frac_coords + torch.rand(3)) % 1.0
-        if self.scaling:
-            lengths = lengths / (num_atoms ** (1 / 3))
 
         data = Data(
             frac_coords=frac_coords,

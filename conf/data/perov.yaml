@@ -11,7 +11,6 @@ readout: mean
 max_atoms: 20
 otf_graph: false
 eval_model_name: perovskite
-scaling: true
 
 normalizer_dict:
     pos: 1.0
@@ -36,8 +35,6 @@ datamodule:
       niggli: ${data.niggli}
       primitive: ${data.primitive}
       graph_method: ${data.graph_method}
-      data_augmentation: false
-      scaling: ${data.scaling}
       preprocess_workers: ${data.preprocess_workers}
 
     val:
@@ -49,8 +46,6 @@ datamodule:
         niggli: ${data.niggli}
         primitive: ${data.primitive}
         graph_method: ${data.graph_method}
-        data_augmentation: false
-        scaling: ${data.scaling}
         preprocess_workers: ${data.preprocess_workers}
 
     test:
@@ -62,8 +57,6 @@ datamodule:
         niggli: ${data.niggli}
         primitive: ${data.primitive}
         graph_method: ${data.graph_method}
-        data_augmentation: false
-        scaling: false
         preprocess_workers: ${data.preprocess_workers}
 
   num_workers:

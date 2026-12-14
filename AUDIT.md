@@ -94,7 +94,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   - **Fix:** In `run`, load the model folder's config with `load_config` and pass `cfg.data.eval_model_name`. Only `mp_20.yaml` and `perov.yaml` set that key: add `eval_model_name: carbon` to `carbon_24.yaml`, and decide on cutoffs for `mpts_52`, which has no `COV_Cutoffs` entry.
   - **If we skip it:** Coverage numbers for other datasets are wrong.
 
-- [ ] **10. `data_augmentation` and `scaling` do nothing**
+- [x] **10. `data_augmentation` and `scaling` do nothing**
   ([symmbfn/data/dataset.py:88-91](symmbfn/data/dataset.py#L88-L91))
   - **What this is:** Two dataset options: shift the coordinates, and scale the lengths by `num_atoms^(1/3)`.
   - **Problem:** Training reads `asym_coords` and `ks`, not `frac_coords` or `lengths`. Turning either option on changes nothing.
