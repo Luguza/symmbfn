@@ -167,7 +167,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   - `train_losses` collects every step's loss with its autograd graph attached and prints the mean. `log_dict(on_epoch=True)` already logs the same value.
   - **Fix:** Delete the list and `on_train_epoch_end` in both models.
 
-- [ ] **17. The README defaults table is wrong**
+- [x] **17. The README defaults table is wrong**
   ([README.md:77](README.md#L77))
   - It says `beta1` is 0.25 and `beta1_sym` is 2.5. The DNG config has 0.75 and 1.5. CSP differs again: `beta1_sym` 2 and `sample_steps` 500, not 100.
 

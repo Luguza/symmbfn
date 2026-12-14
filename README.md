@@ -70,18 +70,20 @@ python symmbfn/model/symmbfn_train.py -m \
 
 ### Key hyperparameters
 
-| Parameter | Default | Description |
-|---|---|---|
-| `model.bfn.sigma1_coord` | 0.02 | Coordinate noise schedule end-point |
-| `model.bfn.sigma1_lattice` | 0.02 | Lattice noise schedule end-point |
-| `model.bfn.beta1` | 0.25 | Discrete atom type noise parameter |
-| `model.bfn.beta1_sym` | 2.5 | Symmetry noise parameter |
-| `model.bfn.sample_steps` | 100 | Steps used during generation |
-| `model.cost_coord` | 1 | Coordinate loss weight |
-| `model.cost_lattice` | 0.1 | Lattice loss weight |
-| `model.cost_type` | 3 | Atom type loss weight |
-| `model.cost_sym` | 10 | Symmetry loss weight |
-| `optim.optimizer.lr` | 1e-3 | Learning rate |
+| Parameter | DNG | CSP | Description |
+|---|---|---|---|
+| `model.bfn.sigma1_coord` | 0.02 | 0.02 | Coordinate noise schedule end-point |
+| `model.bfn.sigma1_lattice` | 0.02 | 0.02 | Lattice noise schedule end-point |
+| `model.bfn.beta1` | 0.75 | — | Discrete atom type noise parameter (CSP gets the types as input) |
+| `model.bfn.beta1_sym` | 1.5 | 2 | Symmetry noise parameter |
+| `model.bfn.sample_steps` | 100 | 500 | Steps used during generation |
+| `model.cost_coord` | 1 | 1 | Coordinate loss weight |
+| `model.cost_lattice` | 0.1 | 0.1 | Lattice loss weight |
+| `model.cost_type` | 3 | — | Atom type loss weight (CSP gets the types as input) |
+| `model.cost_sym` | 10 | 10 | Symmetry loss weight |
+| `optim.optimizer.lr` | 1e-3 | 1e-3 | Learning rate |
+
+Values are the defaults in `conf/model/{dng,csp}.yaml` and `conf/model/bfn/bfn_{dng,csp}.yaml`.
 
 Training uses `ReduceLROnPlateau` (factor 0.6, patience 100) and early stopping (dataset-specific patience). Checkpoints and WandB logs are written to the paths set in `.env`.
 
