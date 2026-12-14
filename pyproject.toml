@@ -12,7 +12,7 @@ select = ["E", "W", "F", "I", "UP", "B"]
 # Violations that predate the hook. Remove an entry once its file is fixed.
 [tool.ruff.lint.per-file-ignores]
 "figures/bfn_training_chain_transposed.py" = ["E501"]
-"symmbfn/common/data_utils.py" = ["E402", "E501", "E722", "F821", "F841"]
+"symmbfn/common/data_utils.py" = ["E402", "E501", "E722", "F841"]
 "symmbfn/common/utils.py" = ["E501"]
 "symmbfn/data/dataset.py" = ["E501"]
 "symmbfn/model/bfn/bfn_csp.py" = ["E501"]

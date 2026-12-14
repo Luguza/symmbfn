@@ -9,10 +9,6 @@ from torch_geometric.utils import dense_to_sparse
 from torch_scatter import scatter
 
 # from einops import rearrange, repeat
-from symmbfn.common.data_utils import (
-    radius_graph_pbc,
-    repeat_blocks,
-)
 
 MAX_ATOMIC_NUM = 100
 
@@ -155,9 +151,6 @@ class CSPNet(nn.Module):
         act_fn: str = "silu",
         dis_emb: str = "sin",
         num_freqs: int = 10,
-        edge_style: str = "fc",
-        cutoff: float = 6.0,
-        max_neighbors: int = 20,
         max_spacegroup: int = 231,
         max_syms: int = 13,
         ln: bool = True,
@@ -201,11 +194,8 @@ class CSPNet(nn.Module):
         self.num_layers = num_layers
         self.coord_out = nn.Linear(hidden_dim, 3)
         self.lattice_out = nn.Linear(hidden_dim, 6, bias=False)
-        self.cutoff = cutoff
-        self.max_neighbors = max_neighbors
         self.pred_type = pred_type
         self.ln = ln
-        self.edge_style = edge_style
         if self.ln:
             self.final_layer_norm = nn.LayerNorm(hidden_dim)
         if self.pred_type:
@@ -218,140 +208,12 @@ class CSPNet(nn.Module):
         self.symm_out = nn.Linear(hidden_dim, 15 * 13)
         self.time_embedding = SinusoidalTimeEmbeddings(latent_dim)
 
-    def select_symmetric_edges(
-        self,
-        tensor: torch.Tensor,
-        mask: torch.Tensor,
-        reorder_idx: torch.Tensor,
-        inverse_neg: bool,
-    ):
-        # Mask out counter-edges
-        tensor_directed = tensor[mask]
-        # Concatenate counter-edges after normal edges
-        sign = 1 - 2 * inverse_neg
-        tensor_cat = torch.cat([tensor_directed, sign * tensor_directed])
-        # Reorder everything so the edges of every image are consecutive
-        tensor_ordered = tensor_cat[reorder_idx]
-        return tensor_ordered
-
-    def reorder_symmetric_edges(
-        self,
-        edge_index: torch.Tensor,
-        cell_offsets: torch.Tensor,
-        neighbors: torch.Tensor,
-        edge_vector: torch.Tensor,
-    ):
-        """
-        Reorder edges to make finding counter-directional edges easier.
-
-        Some edges are only present in one direction in the data,
-        since every atom has a maximum number of neighbors. Since we only use i->j
-        edges here, we lose some j->i edges and add others by
-        making it symmetric.
-        We could fix this by merging edge_index with its counter-edges,
-        including the cell_offsets, and then running torch.unique.
-        But this does not seem worth it.
-        """
-
-        # Generate mask
-        mask_sep_atoms = edge_index[0] < edge_index[1]
-        # Distinguish edges between the same (periodic) atom by ordering the cells
-        cell_earlier = (
-            (cell_offsets[:, 0] < 0)
-            | ((cell_offsets[:, 0] == 0) & (cell_offsets[:, 1] < 0))
-            | (
-                (cell_offsets[:, 0] == 0)
-                & (cell_offsets[:, 1] == 0)
-                & (cell_offsets[:, 2] < 0)
-            )
-        )
-        mask_same_atoms = edge_index[0] == edge_index[1]
-        mask_same_atoms &= cell_earlier
-        mask = mask_sep_atoms | mask_same_atoms
-
-        # Mask out counter-edges
-        edge_index_new = edge_index[mask[None, :].expand(2, -1)].view(2, -1)
-
-        # Concatenate counter-edges after normal edges
-        edge_index_cat = torch.cat(
-            [
-                edge_index_new,
-                torch.stack([edge_index_new[1], edge_index_new[0]], dim=0),
-            ],
-            dim=1,
-        )
-
-        # Count remaining edges per image
-        batch_edge = torch.repeat_interleave(
-            torch.arange(neighbors.size(0), device=edge_index.device),
-            neighbors,
-        )
-        batch_edge = batch_edge[mask]
-        neighbors_new = 2 * torch.bincount(batch_edge, minlength=neighbors.size(0))
-
-        # Create indexing array
-        edge_reorder_idx = repeat_blocks(
-            neighbors_new // 2,
-            repeats=2,
-            continuous_indexing=True,
-            repeat_inc=edge_index_new.size(1),
-        )
-
-        # Reorder everything so the edges of every image are consecutive
-        edge_index_new = edge_index_cat[:, edge_reorder_idx]
-        cell_offsets_new = self.select_symmetric_edges(
-            cell_offsets, mask, edge_reorder_idx, True
-        )
-        edge_vector_new = self.select_symmetric_edges(
-            edge_vector, mask, edge_reorder_idx, True
-        )
-
-        return (
-            edge_index_new,
-            cell_offsets_new,
-            neighbors_new,
-            edge_vector_new,
-        )
-
-    def gen_edges(
-        self,
-        num_atoms: torch.Tensor,
-        frac_coords: torch.Tensor,
-        lattices: torch.Tensor,
-        node2graph: torch.Tensor,
-    ):
-
-        if self.edge_style == "fc":
-            lis = [torch.ones(n, n, device=num_atoms.device) for n in num_atoms]
-            fc_graph = torch.block_diag(*lis)
-            fc_edges, _ = dense_to_sparse(fc_graph)
-            return fc_edges, (
-                frac_coords[fc_edges[1]] - frac_coords[fc_edges[0]]
-            )  # % 1.
-        elif self.edge_style == "knn":
-            lattice_nodes = lattices[node2graph]
-            cart_coords = torch.einsum("bi,bij->bj", frac_coords, lattice_nodes)
-
-            edge_index, to_jimages, num_bonds = radius_graph_pbc(
-                cart_coords,
-                None,
-                None,
-                num_atoms,
-                self.cutoff,
-                self.max_neighbors,
-                device=num_atoms.device,
-                lattices=lattices,
-            )
-
-            j_index, i_index = edge_index
-            distance_vectors = frac_coords[j_index] - frac_coords[i_index]
-            distance_vectors += to_jimages.float()
-
-            edge_index_new, _, _, edge_vector_new = self.reorder_symmetric_edges(
-                edge_index, to_jimages, num_bonds, distance_vectors
-            )
-
-            return edge_index_new, -edge_vector_new
+    def gen_edges(self, num_atoms: torch.Tensor, frac_coords: torch.Tensor):
+        """Fully connect the atoms of each crystal; return the edges and their
+        fractional-coordinate differences."""
+        per_crystal = [torch.ones(n, n, device=num_atoms.device) for n in num_atoms]
+        fc_edges, _ = dense_to_sparse(torch.block_diag(*per_crystal))
+        return fc_edges, frac_coords[fc_edges[1]] - frac_coords[fc_edges[0]]
 
     def forward(
         self,
@@ -371,7 +233,7 @@ class CSPNet(nn.Module):
         sym_axis_emb = sym_axis_emb.view((atom_types.shape[0], 15, -1))
         sym_axis_emb = torch.sum(sym_axis_emb, dim=1)
         coord_emb = self.coord_embedding(frac_coords)
-        edges, frac_diff = self.gen_edges(num_atoms, frac_coords, lattices, node2graph)
+        edges, frac_diff = self.gen_edges(num_atoms, frac_coords)
 
         edge2graph = node2graph[edges[0]]
         if self.smooth:

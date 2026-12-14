@@ -5,9 +5,6 @@ num_layers: 6
 act_fn: silu
 dis_emb: sin
 num_freqs: 128
-edge_style: fc
-max_neighbors: 20
-cutoff: 7.
 ln: true
 ip: false
 smooth: ${model.bfn.smooth}

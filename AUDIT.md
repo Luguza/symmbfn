@@ -145,7 +145,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   - The `Percentiles` table in `compute_metrics.py`: nothing reads it.
   - **Fix:** Delete them.
 
-- [ ] **15. The kNN edge path crashes with `NameError`**
+- [x] **15. The kNN edge path crashes with `NameError`** — *resolved by deletion (2026-12-14):* only `edge_style: fc` is used, so the kNN path, its helpers and the `edge_style`/`cutoff`/`max_neighbors` options were removed.
   ([symmbfn/common/data_utils.py:19](symmbfn/common/data_utils.py#L19))
   - **What this is:** `CSPNet` builds its edges either fully connected (`edge_style: fc`) or by nearest neighbours (`edge_style: knn`).
   - **Problem:** The import `from torch_scatter import segment_coo, segment_csr` is commented out. `radius_graph_pbc`, `get_max_neighbors_mask` and `repeat_blocks` still call both functions. Found by Pylance (`reportUndefinedVariable`).
