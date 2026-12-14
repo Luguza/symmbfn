@@ -10,7 +10,9 @@ from torch_geometric.loader import DataLoader
 
 from symmbfn.model.model import CrystalCSP
 from symmbfn.scripts.eval_utils import (
+    DEFAULT_SEED,
     load_model,
+    seed_everything,
 )
 
 
@@ -103,7 +105,7 @@ def run(model_path: str):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--model_path", required=True)
-
+    parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     args = parser.parse_args()
 
     subfolders = [entry.name for entry in os.scandir(args.model_path) if entry.is_dir()]
@@ -111,4 +113,5 @@ if __name__ == "__main__":
     for folder in subfolders:
         model_path = os.path.join(args.model_path, folder)
         print(model_path)
+        seed_everything(args.seed)
         run(model_path)

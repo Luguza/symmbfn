@@ -14,6 +14,7 @@ import torch
 from hydra import initialize_config_dir
 from hydra.experimental import compose
 from pymatgen.core.structure import Structure
+from pytorch_lightning import seed_everything as seed_everything  # re-export
 from scipy.spatial.distance import cdist, pdist
 from smact.screening import pauling_test
 
@@ -28,6 +29,8 @@ from symmbfn.data.dataset import TensorCrystDataset
 
 if TYPE_CHECKING:
     from symmbfn.scripts.compute_metrics import Crystal
+
+DEFAULT_SEED = 42
 
 CompScaler = StandardScaler(
     means=np.array(CompScalerMeans),

@@ -74,6 +74,7 @@ def build_callbacks(cfg: DictConfig) -> list[Callback]:
 
 @hydra.main(config_path=str(PROJECT_ROOT / "conf"), config_name="default")
 def main(cfg: DictConfig):
+    pl.seed_everything(cfg.train.random_seed)
     try:
         hydra_dir = Path(HydraConfig.get().sweep.dir, HydraConfig.get().sweep.subdir)
     except InterpolationToMissingValueError:

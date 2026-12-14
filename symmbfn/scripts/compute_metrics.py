@@ -29,6 +29,7 @@ from tqdm import tqdm
 
 from symmbfn.common.data_utils import lattice_from_ks
 from symmbfn.scripts.eval_utils import (
+    DEFAULT_SEED,
     CompScaler,
     compute_cov,
     get_crystals_list,
@@ -37,6 +38,7 @@ from symmbfn.scripts.eval_utils import (
     lattices_to_params_shape,
     load_config,
     load_data,
+    seed_everything,
     smact_validity,
     structure_validity,
 )
@@ -708,6 +710,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--root_path", required=True)
     parser.add_argument("--gt_path", required=True)
+    parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     args = parser.parse_args()
     print(args.root_path)
     subfolders = [entry.name for entry in os.scandir(args.root_path) if entry.is_dir()]
@@ -715,4 +718,5 @@ if __name__ == "__main__":
     for folder in subfolders:
         model_path = os.path.join(args.root_path, folder)
         print(model_path)
+        seed_everything(args.seed)
         run(model_path, args.gt_path)

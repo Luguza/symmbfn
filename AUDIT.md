@@ -75,7 +75,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   - **Fix:** Remove `strict=False`. Also, `load_from_checkpoint` is a classmethod: the model instantiated just above it is built and thrown away.
   - **If we skip it:** You get garbage samples that look like a bad model.
 
-- [ ] **8. Nothing is seeded**
+- [x] **8. Nothing is seeded**
   ([conf/train/default.yaml:3](conf/train/default.yaml#L3))
   - **What this is:** The config sets `random_seed: 42`.
   - **Problem:** No code reads it. These all change from run to run:

@@ -14,7 +14,9 @@ from torch_geometric.loader import DataLoader
 
 from symmbfn.model.model import CrystalDNG
 from symmbfn.scripts.eval_utils import (
+    DEFAULT_SEED,
     load_model,
+    seed_everything,
 )
 
 warnings.filterwarnings("ignore")
@@ -194,7 +196,7 @@ if __name__ == "__main__":
     parser.add_argument("--model_path", required=True)
     parser.add_argument("--n_samples", required=True)
     parser.add_argument("--dist_path", required=True)
-
+    parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     args = parser.parse_args()
 
     subfolders = [entry.name for entry in os.scandir(args.model_path) if entry.is_dir()]
@@ -202,4 +204,5 @@ if __name__ == "__main__":
     for folder in subfolders:
         model_path = os.path.join(args.model_path, folder)
         print(model_path)
+        seed_everything(args.seed)
         main(model_path, args.dist_path, int(args.n_samples))
