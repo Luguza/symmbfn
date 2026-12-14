@@ -115,7 +115,9 @@ def frobenius_prod(A: npt.NDArray[np.float64], B: npt.NDArray[np.float64]):
 
 def lattice_to_ks(L: npt.NDArray[np.float64]):
     ks = np.zeros(6)
-    S = scipy.linalg.logm(L)
+    # Lattice vectors are the rows of L, so the paper's L = Q exp(S) reads L = exp(S) Q here,
+    # with Q a rotation (Q Qᵀ = I). Q cancels in L Lᵀ = exp(S) Q Qᵀ exp(S) = exp(2S).
+    S = scipy.linalg.logm(L @ L.T) / 2
     for i in range(6):
         ks[i] = frobenius_prod(S, B_MATRICES[i]) / frobenius_prod(
             B_MATRICES[i], B_MATRICES[i]

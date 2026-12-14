@@ -18,7 +18,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
 
 ## Must fix
 
-- [ ] **1. The lattice code `ks` is wrong for monoclinic, triclinic and hexagonal crystals**
+- [x] **1. The lattice code `ks` is wrong for monoclinic, triclinic and hexagonal crystals**
   ([symmbfn/common/data_utils.py:116-123](symmbfn/common/data_utils.py#L116-L123))
   - **What this is:** `lattice_to_ks` turns the 3×3 lattice into the 6 numbers the model learns, and `lattice_from_ks` turns them back.
   - **Problem:** It takes `logm(L)` of pymatgen's lattice matrix, which is not symmetric. The 6 symmetric basis matrices drop part of that log. On the first 300 MP-20 training crystals:
@@ -26,7 +26,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
     - **69/300** crystals break their own `sg_to_ks_mask`: exactly the 69 hexagonal-family ones. They get `k0 = -0.268` instead of `-log(3)/4 = -0.275`, and `k3 = 0.072` instead of 0. Monoclinic `ks` pass the mask but decode to the wrong lattice.
   - **Fix (tested):** use the symmetric factor of the polar decomposition:
     ```python
-    S = scipy.linalg.logm(L @ L.T).real / 2
+    S = scipy.linalg.logm(L @ L.T) / 2
     ```
     On the same 300 crystals, the round-trip error drops to 1.6e-13, and 0/300 break their mask. Afterwards, delete the cached `data/*/*_ori.pt` files wherever they exist, **including kcist** (see 5). None are cached locally now.
   - **If we skip it:** Every model trained so far learned distorted lattices for these crystal systems, and the generation and CSP metrics carry the error.
