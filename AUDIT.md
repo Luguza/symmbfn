@@ -101,7 +101,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   - **Fix:** Delete both options and their config keys.
   - **If we skip it:** An "augmentation" ablation would really be the same run twice.
 
-- [x] **11. The CSP and DNG copies must change together** — *won't merge (decided 2026-12-14):* the two variants stay separate on purpose. Every fix to shared logic (e.g. findings 20, 21) must be applied to both files.
+- [x] **11. The CSP and DNG copies must change together** — *won't merge (decided 2026-12-14):* the two variants stay separate on purpose. Since 2026-12-16 the shared `__init__` and the Bayesian updates live in `bfnBase`; every other fix to shared logic (e.g. findings 20, 21) must still be applied to both files.
   ([bfn_csp.py](symmbfn/model/bfn/bfn_csp.py), [bfn_dng.py](symmbfn/model/bfn/bfn_dng.py), [model.py:34-455](symmbfn/model/model.py#L34-L455))
   - **What this is:** The two tasks share about 90% of the sampler, the loss and the Lightning code.
   - **Problem:** Any sampler fix must be made twice, and the two copies already differ: DNG `forward` reads `num_atoms`, CSP reads `asym_num_atoms`.
@@ -154,7 +154,7 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
   - **Restoring the import is not enough (checked 2026-12-14):** kNN then crashes in `gen_edges` ([cspnet.py:333](symmbfn/model/cspnet/cspnet.py#L333)). Its `einsum` expects 3×3 lattice matrices, as in DiffCSP, but SymmBFN passes the 6 `ks`. Either adapt it (convert `ks` to matrices first) or delete the kNN path with finding 14.
 
 - [ ] **20. The coordinate noise prediction is shifted by its own input**
-  ([bfn_dng.py:145](symmbfn/model/bfn/bfn_dng.py#L145), [bfn_csp.py:141](symmbfn/model/bfn/bfn_csp.py#L141); found 2026-12-14 while writing docstrings)
+  ([bfn_dng.py:134](symmbfn/model/bfn/bfn_dng.py#L134), [bfn_csp.py:85](symmbfn/model/bfn/bfn_csp.py#L85); found 2026-12-14 while writing docstrings)
   - **What this is:** `interdependency_modeling` turns the network's noise estimate into a data prediction: `x_pred = mu / gamma - sqrt((1 - gamma) / gamma) * eps_pred`.
   - **Problem:** The lattice uses the network output as `eps_pred` directly. The coordinates use `coord_final + mu_pos_t`, the output plus the current input mean. That is inconsistent with the lattice and with the formula. It may be a deliberate residual parameterisation, but nothing documents it.
   - **Fix:** First find out whether it is intended (ask Laura, or check the paper). If not, use `eps_coord_pred = coord_final`, retrain and compare. Apply it to both `bfn_dng.py` and `bfn_csp.py`.
@@ -183,10 +183,10 @@ Nothing was run on the GPU. Finding 1 was tested on the first 300 MP-20 training
 - [ ] **21. Misleading parameters and names in the BFN classes**
   ([bfn_dng.py](symmbfn/model/bfn/bfn_dng.py), [bfn_csp.py](symmbfn/model/bfn/bfn_csp.py); found 2026-12-14 while writing docstrings)
   - `smooth`, `pred_type` (constructor) and `inference` (`interdependency_modeling`) are never read.
-  - `segment_ids` defaults to `None`, but every method needs it: `t.index_select(0, None)` crashes.
-  - `forward` returns the final coordinate and ks *predictions* under the names `mu_pos_final` and `mu_lattice_final`.
+  - ~~`segment_ids` defaults to `None`, but every method needs it: `t.index_select(0, None)` crashes.~~ *Done 2026-12-16: required in all methods.*
+  - ~~`forward` returns the final coordinate and ks *predictions* under the names `mu_pos_final` and `mu_lattice_final`.~~ *Kept (decided 2026-12-16): the names hold the sample.*
   - `forward` is the sampler; `sample` would say so. It is what `self.bfn(...)` calls, so rename it together with those calls.
-  - **Fix:** Drop the unused parameters, make `segment_ids` required, rename the variables, in both `bfn_dng.py` and `bfn_csp.py`. Rename `forward` only together with its callers in `model.py`.
+  - **Fix:** Drop the unused parameters in both `bfn_dng.py` and `bfn_csp.py`. Rename `forward` only together with its callers in `model.py`.
 
 Left out as minor:
 - `RecEval` passes a validity list that `process_one` ignores.

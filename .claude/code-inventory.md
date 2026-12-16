@@ -24,7 +24,7 @@ The upstream repos (txie-93/cdvae, jiaor17/DiffCSP, jiaor17/DiffCSP-PP) still ha
 | `Percentiles`, `train_dist`, `recommand_step_lr` | `scripts/` | unused tables (percentiles, atom-count priors, step sizes) | `407b425` |
 | `test_step` (DNG and CSP) | `model/model.py` | molecule-BFN sampling trajectory dump, never adapted | `859b937` |
 | `data_augmentation`, `scaling` options | `data/dataset.py`, `conf/data/*.yaml` | shifted `frac_coords` / scaled `lengths`, which the model never reads | `ae927fb` |
-| kNN edges: `edge_style`/`cutoff`/`max_neighbors`, `gen_edges` knn branch, `reorder_symmetric_edges`, `select_symmetric_edges`; `radius_graph_pbc`, `get_max_neighbors_mask`, `repeat_blocks`, `lattice_params_to_matrix_torch` | `model/cspnet/cspnet.py`, `common/data_utils.py`, `conf/model/bfn/dynamics/cspnet.yaml` | nearest-neighbour graph under PBC from DiffCSP; never worked with `ks` (expected 3×3 lattices) and its `torch_scatter` import was commented out | audit finding 15 |
+| kNN edges: `edge_style`/`cutoff`/`max_neighbors`, `gen_edges` knn branch, `reorder_symmetric_edges`, `select_symmetric_edges`; `radius_graph_pbc`, `get_max_neighbors_mask`, `repeat_blocks`, `lattice_params_to_matrix_torch` | `model/cspnet/cspnet.py`, `common/data_utils.py`, `conf/model/bfn/cspnet/cspnet.yaml` | nearest-neighbour graph under PBC from DiffCSP; never worked with `ks` (expected 3×3 lattices) and its `torch_scatter` import was commented out | audit finding 15 |
 
 ## Present but unused (kept on purpose)
 

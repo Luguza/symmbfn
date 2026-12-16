@@ -1,19 +1,12 @@
 from __future__ import annotations
 
-import math
-
 import torch
 import torch.nn.functional as F
 
 # from absl import logging
 from symmbfn.common.data_utils import mask_ks, sg_to_ks_mask
-from symmbfn.model.bfn.bfn_base import bfnBase
+from symmbfn.model.bfn.bfn_base import DEVICE, bfnBase
 from symmbfn.model.cspnet.cspnet import CSPNet
-
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-PI = math.pi
-SYM_GROUPS = 13
 
 
 class bfn4DNG(bfnBase):
@@ -23,7 +16,7 @@ class bfn4DNG(bfnBase):
     asymmetric unit and the lattice ks, given a space group and atom count.
 
     Args:
-        dynamics: Network that predicts all variables from the current inputs.
+        cspnet: Network that predicts all variables from the current inputs.
         beta1: Final accuracy beta(1) of the atom-type flow.
         beta1_sym: Final accuracy beta(1) of the site-symmetry flow.
         smooth: Unused.
@@ -40,7 +33,7 @@ class bfn4DNG(bfnBase):
 
     def __init__(
         self,
-        dynamics: CSPNet,
+        cspnet: CSPNet,
         beta1: float,
         beta1_sym: float,
         smooth: bool = True,
@@ -54,25 +47,21 @@ class bfn4DNG(bfnBase):
         sample_steps: int = 500,
         t_min: float = 0.0001,
     ):
-        super().__init__()
-        self.max_atoms = max_atoms
-        self.max_axes = max_axes
-        self.max_syms = max_syms
-        self.cspnet = dynamics
-
-        self.device = device
-        self.sigma1_coord = torch.tensor(
-            sigma1_coord, dtype=torch.float32, device=self.device
-        )
-        self.sigma1_lattice = torch.tensor(
-            sigma1_lattice, dtype=torch.float32, device=self.device
+        super().__init__(
+            cspnet=cspnet,
+            beta1_sym=beta1_sym,
+            smooth=smooth,
+            pred_type=pred_type,
+            max_atoms=max_atoms,
+            max_axes=max_axes,
+            max_syms=max_syms,
+            device=device,
+            sigma1_coord=sigma1_coord,
+            sigma1_lattice=sigma1_lattice,
+            sample_steps=sample_steps,
+            t_min=t_min,
         )
         self.beta1 = torch.tensor(beta1, dtype=torch.float32, device=self.device)
-        self.beta1_sym = torch.tensor(
-            beta1_sym, dtype=torch.float32, device=self.device
-        )
-        self.sample_steps = sample_steps
-        self.t_min = t_min
 
     def interdependency_modeling(
         self,
@@ -85,7 +74,7 @@ class bfn4DNG(bfnBase):
         num_atoms: torch.Tensor,
         theta_sym: torch.Tensor,
         spacegroup: torch.Tensor,
-        segment_ids: torch.Tensor | None = None,
+        segment_ids: torch.Tensor,
         prop: torch.Tensor | None = None,
         inference: bool = False,
     ):
@@ -164,7 +153,7 @@ class bfn4DNG(bfnBase):
         num_atoms: torch.Tensor,
         spacegroup: torch.Tensor,
         site_syms: torch.Tensor,
-        segment_ids: torch.Tensor | None = None,
+        segment_ids: torch.Tensor,
         prop: torch.Tensor | None = None,
     ):
         """Continuous-time training losses at one time t per crystal.
@@ -191,7 +180,7 @@ class bfn4DNG(bfnBase):
             assets: (mu_coord, k_hat, coord_pred, gamma_coord) for inspection.
         """
         ks = ks.view(-1, 6)
-        types = torch.nn.functional.one_hot(x, num_classes=self.max_atoms)
+        types = F.one_hot(x, num_classes=self.max_atoms)
         site_syms = site_syms.view((-1, site_syms.size()[-1]))
         # type = torch.unsqueeze(x, dim=-1)
         mask = t > self.t_min
@@ -272,8 +261,8 @@ class bfn4DNG(bfnBase):
         num_crystals: int,
         spacegroup: torch.Tensor,
         prop: torch.Tensor | None,
+        segment_ids: torch.Tensor,
         sample_steps: int | None = None,
-        segment_ids: torch.Tensor | None = None,
     ):
         """Sample crystals with n Bayesian update steps from the priors.
 
@@ -298,8 +287,8 @@ class bfn4DNG(bfnBase):
             num_crystals: Number of crystals B.
             spacegroup: [B] space-group numbers.
             prop: [B] conditioning property, or None.
-            sample_steps: Number of steps n, or None for self.sample_steps.
             segment_ids: [N] crystal index of each atom.
+            sample_steps: Number of steps n, or None for self.sample_steps.
 
         Returns:
             A one-element list with the tuple (coords [N, 3], atom types one-hot
@@ -343,58 +332,32 @@ class bfn4DNG(bfnBase):
                 inference=True,
             )
             # -------coords
-            alpha_coord = torch.pow(self.sigma1_coord, -2 * i / sample_steps) * (
-                1 - torch.pow(self.sigma1_coord, 2 / sample_steps)
-            )
-            y_coord = coord_pred + torch.randn_like(coord_pred) * torch.sqrt(
-                1 / alpha_coord
-            )
-            # y_coord = y_coord % 1.0
-            mu_pos_t = (ro_coord * mu_pos_t + alpha_coord * y_coord) / (
-                ro_coord + alpha_coord
+            mu_pos_t, ro_coord = self.bayesian_update_continuous_var(
+                mu_pos_t, ro_coord, coord_pred, self.sigma1_coord, i, sample_steps
             )
             mu_pos_t = mu_pos_t % 1.0
-            ro_coord = ro_coord + alpha_coord
             # ----------------lattice
-            alpha_lattice = torch.pow(self.sigma1_lattice, -2 * i / sample_steps) * (
-                1 - torch.pow(self.sigma1_lattice, 2 / sample_steps)
-            )
-            y_lattice = lattice_pred + torch.randn_like(lattice_pred) * torch.sqrt(
-                1 / alpha_lattice
-            )
-            mu_lattice_t = (ro_lattice * mu_lattice_t + alpha_lattice * y_lattice) / (
-                ro_lattice + alpha_lattice
+            mu_lattice_t, ro_lattice = self.bayesian_update_continuous_var(
+                mu_lattice_t,
+                ro_lattice,
+                lattice_pred,
+                self.sigma1_lattice,
+                i,
+                sample_steps,
             )
 
             ks_mask, ks_add = sg_to_ks_mask(spacegroup)
             mu_lattice_t = mask_ks(mu_lattice_t, ks_mask, ks_add)
-            ro_lattice = ro_lattice + alpha_lattice
 
             # ------------types
-            alpha_type = self.beta1 * ((2 * i - 1) / sample_steps**2)
-            e_k = F.one_hot(
-                torch.multinomial(k_hat, num_samples=1), self.max_atoms
-            ).squeeze()
-            mu = alpha_type * (self.max_atoms * e_k - 1)
-            y_type = mu + torch.randn_like(k_hat) * torch.sqrt(
-                alpha_type * self.max_atoms
+            theta_type = self.bayesian_update_discrete_var(
+                theta_type, k_hat, self.beta1, i, sample_steps
             )
-            theta_type_dash = torch.exp(y_type) * theta_type
-
-            theta_type = theta_type_dash / theta_type_dash.sum(dim=1).unsqueeze(1)
 
             # ----------syms
-            alpha_sym = self.beta1_sym * ((2 * i - 1) / sample_steps**2)
-            es_k = F.one_hot(
-                torch.multinomial(sym_out, num_samples=1), self.max_syms
-            ).squeeze()
-            mu_syms = alpha_sym * (self.max_syms * es_k - 1)
-            y_syms = mu_syms + torch.randn_like(sym_out) * torch.sqrt(
-                alpha_sym * self.max_syms
+            theta_sym = self.bayesian_update_discrete_var(
+                theta_sym, sym_out, self.beta1_sym, i, sample_steps
             )
-            theta_sym_dash = torch.exp(y_syms) * theta_sym
-
-            theta_sym = theta_sym_dash / theta_sym_dash.sum(dim=1).unsqueeze(1)
 
         mu_pos_final, k_hat_final, mu_lattice_final, sym_final_out = (
             self.interdependency_modeling(
@@ -419,6 +382,6 @@ class bfn4DNG(bfnBase):
         sym_final = F.one_hot(
             torch.multinomial(sym_final_out, num_samples=1), self.max_syms
         ).squeeze()
-        sym_final = sym_final.view(-1, 15, 13)
+        sym_final = sym_final.view(-1, self.max_axes, self.max_syms)
         theta_traj.append((mu_pos_final, type_final, mu_lattice_final, sym_final))
         return theta_traj

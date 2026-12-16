@@ -4,11 +4,64 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+from symmbfn.model.cspnet.cspnet import CSPNet
+
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
 
 class bfnBase(nn.Module):
-    # this is a general method which could be used for implement vector field in CNF or
-    def __init__(self, *args: object, **kwargs: object):
-        super().__init__(*args, **kwargs)
+    """Bayesian flow network for symmetric crystals.
+
+    Holds the schedules and the BFN operations of Graves et al.: the Bayesian flow
+    distributions, the continuous-time losses and the Bayesian updates.
+
+    Args:
+        cspnet: Network that predicts all variables from the current inputs.
+        beta1_sym: Final accuracy beta(1) of the site-symmetry flow.
+        smooth: Unused.
+        pred_type: Unused.
+        max_atoms: Number of atom-type classes K.
+        max_axes: Number of site-symmetry axes per atom.
+        max_syms: Number of symmetry classes K per axis.
+        device: Device for the schedule constants.
+        sigma1_coord: Final standard deviation sigma1 of the coordinate flow.
+        sigma1_lattice: Final standard deviation sigma1 of the lattice flow.
+        sample_steps: Default number of sampling steps n.
+        t_min: Smallest time used, to keep gamma(t) away from 0.
+    """
+
+    def __init__(
+        self,
+        cspnet: CSPNet,
+        beta1_sym: float,
+        smooth: bool = True,
+        pred_type: bool = True,
+        max_atoms: int = 100,
+        max_axes: int = 15,
+        max_syms: int = 13,
+        device: torch.device = DEVICE,
+        sigma1_coord: float = 0.02,
+        sigma1_lattice: float = 0.02,
+        sample_steps: int = 500,
+        t_min: float = 0.0001,
+    ):
+        super().__init__()
+        self.cspnet = cspnet
+        self.max_atoms = max_atoms
+        self.max_axes = max_axes
+        self.max_syms = max_syms
+        self.device = device
+        self.sigma1_coord = torch.tensor(
+            sigma1_coord, dtype=torch.float32, device=self.device
+        )
+        self.sigma1_lattice = torch.tensor(
+            sigma1_lattice, dtype=torch.float32, device=self.device
+        )
+        self.beta1_sym = torch.tensor(
+            beta1_sym, dtype=torch.float32, device=self.device
+        )
+        self.sample_steps = sample_steps
+        self.t_min = t_min
 
     def continuous_bayesian_flow(
         self, x: torch.Tensor, t: torch.Tensor, sigma1: torch.Tensor
@@ -194,14 +247,68 @@ class bfnBase(nn.Module):
     # def discrete_time_loss_for_discrete_data(self):
     #     pass
 
-    def interdependency_modeling(self):
-        raise NotImplementedError
+    @staticmethod
+    def bayesian_update_continuous_var(
+        mu: torch.Tensor,
+        rho: torch.Tensor,
+        x_pred: torch.Tensor,
+        sigma1: torch.Tensor,
+        step: int,
+        sample_steps: int,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """One Bayesian update of a continuous variable with a sender sample.
 
-    def forward(self):
-        raise NotImplementedError
+            alpha_i = sigma1^(-2i/n) * (1 - sigma1^(2/n))
+            y ~ N(x_pred, 1 / alpha_i)
+            mu <- (rho * mu + alpha_i * y) / (rho + alpha_i),  rho <- rho + alpha_i
 
-    def continuous_time_losses(self):
-        raise NotImplementedError
+        Args:
+            mu: [N, D] current mean.
+            rho: Scalar, current precision.
+            x_pred: [N, D] predicted data.
+            sigma1: Scalar, the noise standard deviation reached at t = 1.
+            step: Sampling step i.
+            sample_steps: Number of sampling steps n.
 
-    def sample(self):
-        raise NotImplementedError
+        Returns:
+            The updated mean [N, D] and precision.
+        """
+        alpha = torch.pow(sigma1, -2 * step / sample_steps) * (
+            1 - torch.pow(sigma1, 2 / sample_steps)
+        )
+        y = x_pred + torch.randn_like(x_pred) * torch.sqrt(1 / alpha)
+        return (rho * mu + alpha * y) / (rho + alpha), rho + alpha
+
+    def bayesian_update_discrete_var(
+        self,
+        theta: torch.Tensor,
+        probs: torch.Tensor,
+        beta1: torch.Tensor,
+        step: int,
+        sample_steps: int,
+    ) -> torch.Tensor:
+        """One Bayesian update of a discrete variable with a sender sample.
+
+            alpha_i = beta1 * (2i - 1) / n^2
+            e_k ~ Categorical(probs)
+            y ~ N(alpha_i * (K e_k - 1), alpha_i * K * I)
+            theta <- normalise(exp(y) * theta)
+
+        Args:
+            theta: [N, K] current class probabilities.
+            probs: [N, K] predicted class probabilities.
+            beta1: Scalar, the accuracy reached at t = 1.
+            step: Sampling step i.
+            sample_steps: Number of sampling steps n.
+
+        Returns:
+            [N, K] updated class probabilities.
+        """
+        num_classes = probs.shape[-1]
+        alpha = beta1 * ((2 * step - 1) / sample_steps**2)
+        e_k = F.one_hot(torch.multinomial(probs, num_samples=1), num_classes).squeeze()
+        y = alpha * (num_classes * e_k - 1) + torch.randn_like(probs) * torch.sqrt(
+            alpha * num_classes
+        )
+        theta_dash = torch.exp(y) * theta
+        return theta_dash / theta_dash.sum(dim=1).unsqueeze(1)

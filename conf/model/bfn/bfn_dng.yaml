@@ -11,4 +11,4 @@ max_atoms: 100
 
 
 defaults:
-  - dynamics: cspnet
+  - cspnet: cspnet

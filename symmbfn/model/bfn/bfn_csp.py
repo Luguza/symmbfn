@@ -1,19 +1,11 @@
 from __future__ import annotations
 
-import math
-
 import torch
 import torch.nn.functional as F
 
 # from absl import logging
 from symmbfn.common.data_utils import mask_ks, sg_to_ks_mask
 from symmbfn.model.bfn.bfn_base import bfnBase
-from symmbfn.model.cspnet.cspnet import CSPNet
-
-DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-
-PI = math.pi
-SYM_GROUPS = 13
 
 
 class bfn4CSP(bfnBase):
@@ -21,55 +13,7 @@ class bfn4CSP(bfnBase):
 
     Given the atom types, space group and atom count, generates the Wyckoff site
     symmetries, fractional coordinates of the asymmetric unit and the lattice ks.
-
-    Args:
-        dynamics: Network that predicts all variables from the current inputs.
-        beta1_sym: Final accuracy beta(1) of the site-symmetry flow.
-        smooth: Unused.
-        pred_type: Unused.
-        max_atoms: Number of atom-type classes.
-        max_axes: Number of site-symmetry axes per atom.
-        max_syms: Number of symmetry classes K per axis.
-        device: Device for the schedule constants.
-        sigma1_coord: Final standard deviation sigma1 of the coordinate flow.
-        sigma1_lattice: Final standard deviation sigma1 of the lattice flow.
-        sample_steps: Default number of sampling steps n.
-        t_min: Smallest time used, to keep gamma(t) away from 0.
     """
-
-    def __init__(
-        self,
-        dynamics: CSPNet,
-        beta1_sym: float,
-        smooth: bool = True,
-        pred_type: bool = True,
-        max_atoms: int = 100,
-        max_axes: int = 15,
-        max_syms: int = 13,
-        device: torch.device = DEVICE,
-        sigma1_coord: float = 0.02,
-        sigma1_lattice: float = 0.02,
-        sample_steps: int = 500,
-        t_min: float = 0.0001,
-    ):
-        super().__init__()
-        self.max_atoms = max_atoms
-        self.max_axes = max_axes
-        self.max_syms = max_syms
-        self.cspnet = dynamics
-
-        self.device = device
-        self.sigma1_coord = torch.tensor(
-            sigma1_coord, dtype=torch.float32, device=self.device
-        )
-        self.sigma1_lattice = torch.tensor(
-            sigma1_lattice, dtype=torch.float32, device=self.device
-        )
-        self.beta1_sym = torch.tensor(
-            beta1_sym, dtype=torch.float32, device=self.device
-        )
-        self.sample_steps = sample_steps
-        self.t_min = t_min
 
     def interdependency_modeling(
         self,
@@ -82,7 +26,7 @@ class bfn4CSP(bfnBase):
         num_atoms: torch.Tensor,
         theta_sym: torch.Tensor,
         spacegroup: torch.Tensor,
-        segment_ids: torch.Tensor | None = None,
+        segment_ids: torch.Tensor,
         prop: torch.Tensor | None = None,
         inference: bool = False,
     ):
@@ -160,7 +104,7 @@ class bfn4CSP(bfnBase):
         num_atoms: torch.Tensor,
         spacegroup: torch.Tensor,
         site_syms: torch.Tensor,
-        segment_ids: torch.Tensor | None = None,
+        segment_ids: torch.Tensor,
         prop: torch.Tensor | None = None,
     ):
         """Continuous-time training losses at one time t per crystal.
@@ -264,8 +208,8 @@ class bfn4CSP(bfnBase):
         spacegroup: torch.Tensor,
         types: torch.Tensor,
         prop: torch.Tensor | None,
+        segment_ids: torch.Tensor,
         sample_steps: int | None = None,
-        segment_ids: torch.Tensor | None = None,
     ):
         """Sample structures for given atom types with n Bayesian update steps.
 
@@ -291,8 +235,8 @@ class bfn4CSP(bfnBase):
             spacegroup: [B] space-group numbers.
             types: [N] known atom-type indices.
             prop: [B] conditioning property, or None.
-            sample_steps: Number of steps n, or None for self.sample_steps.
             segment_ids: [N] crystal index of each atom.
+            sample_steps: Number of steps n, or None for self.sample_steps.
 
         Returns:
             A one-element list with the tuple (coords [N, 3], atom types [N],
@@ -333,45 +277,27 @@ class bfn4CSP(bfnBase):
                 inference=True,
             )
             # -------coords
-            alpha_coord = torch.pow(self.sigma1_coord, -2 * i / sample_steps) * (
-                1 - torch.pow(self.sigma1_coord, 2 / sample_steps)
-            )
-            y_coord = coord_pred + torch.randn_like(coord_pred) * torch.sqrt(
-                1 / alpha_coord
-            )
-            # y_coord = y_coord % 1.0
-            mu_pos_t = (ro_coord * mu_pos_t + alpha_coord * y_coord) / (
-                ro_coord + alpha_coord
+            mu_pos_t, ro_coord = self.bayesian_update_continuous_var(
+                mu_pos_t, ro_coord, coord_pred, self.sigma1_coord, i, sample_steps
             )
             mu_pos_t = mu_pos_t % 1.0
-            ro_coord = ro_coord + alpha_coord
             # ----------------lattice
-            alpha_lattice = torch.pow(self.sigma1_lattice, -2 * i / sample_steps) * (
-                1 - torch.pow(self.sigma1_lattice, 2 / sample_steps)
-            )
-            y_lattice = lattice_pred + torch.randn_like(lattice_pred) * torch.sqrt(
-                1 / alpha_lattice
-            )
-            mu_lattice_t = (ro_lattice * mu_lattice_t + alpha_lattice * y_lattice) / (
-                ro_lattice + alpha_lattice
+            mu_lattice_t, ro_lattice = self.bayesian_update_continuous_var(
+                mu_lattice_t,
+                ro_lattice,
+                lattice_pred,
+                self.sigma1_lattice,
+                i,
+                sample_steps,
             )
 
             ks_mask, ks_add = sg_to_ks_mask(spacegroup)
             mu_lattice_t = mask_ks(mu_lattice_t, ks_mask, ks_add)
-            ro_lattice = ro_lattice + alpha_lattice
 
             # ----------syms
-            alpha_sym = self.beta1_sym * ((2 * i - 1) / sample_steps**2)
-            es_k = F.one_hot(
-                torch.multinomial(sym_out, num_samples=1), self.max_syms
-            ).squeeze()
-            mu_syms = alpha_sym * (self.max_syms * es_k - 1)
-            y_syms = mu_syms + torch.randn_like(sym_out) * torch.sqrt(
-                alpha_sym * self.max_syms
+            theta_sym = self.bayesian_update_discrete_var(
+                theta_sym, sym_out, self.beta1_sym, i, sample_steps
             )
-            theta_sym_dash = torch.exp(y_syms) * theta_sym
-
-            theta_sym = theta_sym_dash / theta_sym_dash.sum(dim=1).unsqueeze(1)
 
         mu_pos_final, mu_lattice_final, sym_final_out = self.interdependency_modeling(
             time=torch.ones((num_crystals, 1)).to(self.device),
@@ -391,6 +317,6 @@ class bfn4CSP(bfnBase):
         sym_final = F.one_hot(
             torch.multinomial(sym_final_out, num_samples=1), self.max_syms
         ).squeeze()
-        sym_final = sym_final.view(-1, 15, 13)
+        sym_final = sym_final.view(-1, self.max_axes, self.max_syms)
         theta_traj.append((mu_pos_final, types, mu_lattice_final, sym_final))
         return theta_traj
