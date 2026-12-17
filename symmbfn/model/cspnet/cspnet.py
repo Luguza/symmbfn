@@ -86,7 +86,7 @@ class SinusoidsEmbedding(nn.Module):
 
 # Adapted from github.com/jiaor17/DiffCSP, diffcsp/pl_modules/cspnet.py.
 class CSPLayer(nn.Module):
-    """Message passing layer for cspnet."""
+    """Residual message passing layer on the fully connected graph of each crystal."""
 
     def __init__(
         self,
@@ -96,6 +96,23 @@ class CSPLayer(nn.Module):
         ln: bool = False,
         latent_dim: int = 256,
     ):
+        """Update the node features h of every node i from messages over its edges:
+
+            ĥ_i = LN(h_i)
+            m_ij = φ_m(ĥ_i, ĥ_j, ℓ, ψ(x_j − x_i))
+            m_i = mean over the edges (i, j) of m_ij
+            h_i ← h_i + φ_h(ĥ_i, m_i)
+
+        φ_m and φ_h are two-layer MLPs with act_fn after each layer, ℓ is the
+        lattice embedding of the node's crystal and ψ the distance embedding.
+
+        Args:
+            hidden_dim: size of the node features h.
+            act_fn: activation after each MLP layer.
+            dis_emb: distance embedding ψ; None feeds the raw differences x_j − x_i.
+            ln: apply the LayerNorm LN; without it, ĥ = h.
+            latent_dim: size of the lattice embedding ℓ.
+        """
         super().__init__()
 
         self.dis_dim = 3
@@ -127,7 +144,22 @@ class CSPLayer(nn.Module):
         edge2graph: torch.Tensor,
         frac_diff: torch.Tensor | None = None,
     ):
+        """Compute the message m_ij of every edge.
 
+        Args:
+            node_features: [num_nodes, hidden_dim] features ĥ.
+            frac_coords: [num_nodes, 3] fractional coordinates x; used only when
+                frac_diff is None.
+            lattices: [num_crystals, latent_dim] lattice embeddings ℓ.
+            edge_index: [2, num_edges] receiving node i and sending node j of each
+                edge.
+            edge2graph: [num_edges] index of the crystal in the batch that each
+                edge belongs to.
+            frac_diff: [num_edges, 3] differences x_j − x_i, or None to compute them.
+
+        Returns:
+            [num_edges, hidden_dim] messages m_ij.
+        """
         hi, hj = node_features[edge_index[0]], node_features[edge_index[1]]
         if frac_diff is None:
             xi, xj = frac_coords[edge_index[0]], frac_coords[edge_index[1]]
@@ -137,18 +169,28 @@ class CSPLayer(nn.Module):
         lattice_per_edge = lattices[edge2graph]
         edges_input = torch.cat([hi, hj, lattice_per_edge, frac_diff], dim=1)
 
-        edge_features = self.edge_mlp(edges_input)
-        return edge_features
+        messages = self.edge_mlp(edges_input)
+        return messages
 
     def node_model(
         self,
         node_features: torch.Tensor,
-        edge_features: torch.Tensor,
+        messages: torch.Tensor,
         edge_index: torch.Tensor,
     ):
+        """Average the messages at each receiving node and apply φ_h.
 
+        Args:
+            node_features: [num_nodes, hidden_dim] features ĥ.
+            messages: [num_edges, hidden_dim] messages m_ij.
+            edge_index: [2, num_edges] receiving node i and sending node j of each
+                edge.
+
+        Returns:
+            [num_nodes, hidden_dim] updates φ_h(ĥ_i, m_i).
+        """
         agg = scatter(
-            edge_features,
+            messages,
             edge_index[0],
             dim=0,
             reduce="mean",
@@ -167,19 +209,36 @@ class CSPLayer(nn.Module):
         edge2graph: torch.Tensor,
         frac_diff: torch.Tensor | None = None,
     ):
+        """Apply the layer.
 
+        Args:
+            node_features: [num_nodes, hidden_dim] features h.
+            frac_coords: [num_nodes, 3] fractional coordinates x; used only when
+                frac_diff is None.
+            lattices: [num_crystals, latent_dim] lattice embeddings ℓ.
+            edge_index: [2, num_edges] receiving node i and sending node j of each
+                edge.
+            edge2graph: [num_edges] index of the crystal in the batch that each
+                edge belongs to.
+            frac_diff: [num_edges, 3] differences x_j − x_i, or None to compute them.
+
+        Returns:
+            [num_nodes, hidden_dim] updated features h_i + φ_h(ĥ_i, m_i).
+        """
         node_input = node_features
         if self.ln:
             node_features = self.layer_norm(node_input)
-        edge_features = self.edge_model(
+        messages = self.edge_model(
             node_features, frac_coords, lattices, edge_index, edge2graph, frac_diff
         )
-        node_output = self.node_model(node_features, edge_features, edge_index)
+        node_output = self.node_model(node_features, messages, edge_index)
         return node_input + node_output
 
 
 # Adapted from github.com/jiaor17/DiffCSP, diffcsp/pl_modules/cspnet.py.
 class CSPNet(nn.Module):
+    """Message passing network that predicts the variables of symmetric crystals."""
+
     def __init__(
         self,
         hidden_dim: int = 512,
@@ -196,6 +255,36 @@ class CSPNet(nn.Module):
         pred_atom_type: bool = True,
         pred_scalar: bool = False,
     ):
+        """Embed each node (atom) i, apply num_layers CSPLayers, then read out:
+
+            h_i = W_in [E_a(a_i) ‖ τ(t) ‖ E_G(G) ‖ Σ_k W_s s_ik ‖ W_x x_i]
+            ℓ = W_L L
+            h ← CSPLayer(h, x, ℓ), num_layers times
+            h̄_i = LN(h_i)
+            x̂_i = W_x' h̄_i,  â_i = softmax(W_a h̄_i),  ŝ_ik = softmax((W_s' h̄_i)_k)
+            L̂ = W_L' g,  g = mean over the nodes of the crystal of h̄_i
+
+        a_i is the atom type, t the time, G the space group, s_ik the site
+        symmetry on axis k = 1, …, 15, x_i the fractional coordinates and L the
+        lattice; τ is the sinusoidal time embedding.
+
+        Args:
+            hidden_dim: size of the node features h.
+            latent_dim: size of each input embedding and of ℓ.
+            num_layers: number of CSPLayers.
+            max_atoms: number of atom types.
+            act_fn: activation of the CSPLayers; only "silu" is supported.
+            dis_emb: "sin" for the periodic distance embedding, "none" for the raw
+                differences x_j − x_i.
+            num_freqs: number of frequencies K of the distance embedding.
+            max_spacegroup: size of the space-group embedding table.
+            max_syms: number of site-symmetry classes per axis.
+            ln: apply LayerNorm in each CSPLayer and before the heads.
+            smooth: embed atom types as probabilities with a linear layer; else
+                look up integer atom types 1, …, max_atoms.
+            pred_atom_type: add the atom-type head â.
+            pred_scalar: return one scalar per crystal from g instead of the heads.
+        """
         super().__init__()
 
         self.smooth = smooth
@@ -244,8 +333,16 @@ class CSPNet(nn.Module):
         self.time_embedding = SinusoidalTimeEmbeddings(latent_dim)
 
     def gen_edges(self, num_atoms: torch.Tensor, frac_coords: torch.Tensor):
-        """Fully connect the atoms of each crystal; return the edges and their
-        fractional-coordinate differences."""
+        """Fully connect the nodes of each crystal, self-loops included.
+
+        Args:
+            num_atoms: [num_crystals] nodes per crystal.
+            frac_coords: [num_nodes, 3] fractional coordinates x.
+
+        Returns:
+            edges: [2, num_edges] node pairs (i, j), num_edges = Σ num_atoms².
+            frac_diff: [num_edges, 3] differences x_j − x_i.
+        """
         per_crystal = [torch.ones(n, n, device=num_atoms.device) for n in num_atoms]
         fc_edges, _ = dense_to_sparse(torch.block_diag(*per_crystal))
         return fc_edges, frac_coords[fc_edges[1]] - frac_coords[fc_edges[0]]
@@ -262,6 +359,28 @@ class CSPNet(nn.Module):
         spacegroup: torch.Tensor,
         prop: torch.Tensor | None,
     ):
+        """Predict the crystal variables.
+
+        Args:
+            t: [num_crystals, 1] times.
+            atom_types: [num_nodes, max_atoms] type probabilities if smooth, else
+                [num_nodes] integer atom types.
+            frac_coords: [num_nodes, 3] fractional coordinates x.
+            lattices: [num_crystals, 6] lattice parameters L.
+            num_atoms: [num_crystals] nodes per crystal.
+            node2graph: [num_nodes] index of the crystal in the batch that each
+                node belongs to.
+            site_syms: [num_nodes * 15, max_syms] site-symmetry probabilities s, one
+                row per node and axis.
+            spacegroup: [num_crystals] space-group numbers G.
+            prop: unused.
+
+        Returns:
+            If pred_scalar, [num_crystals, 1] scalars. Else the tuple
+            lattice_out [num_crystals, 6] L̂, coord_out [num_nodes, 3] x̂,
+            atom_type_probs [num_nodes, 100] â (only if pred_atom_type) and
+            sym_out [num_nodes, 15, 13] ŝ.
+        """
         t = self.time_embedding(t)
         spacegroup = self.spacegroup_embedding(spacegroup)
         sym_axis_emb = self.sym_axis_embedding(site_syms)
