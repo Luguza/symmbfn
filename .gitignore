@@ -82,3 +82,4 @@ secrets.yml
 coverage.xml
 *.swp
 *.swo
+*.local.*
