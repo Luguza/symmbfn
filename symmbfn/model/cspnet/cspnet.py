@@ -306,7 +306,7 @@ class CSPNet(nn.Module):
             self.dis_emb = None
         for i in range(0, num_layers):
             self.add_module(
-                "csp_layer_%d" % i,
+                f"csp_layer_{i}",
                 CSPLayer(
                     hidden_dim,
                     self.act_fn,
@@ -405,7 +405,7 @@ class CSPNet(nn.Module):
         lattices = self.lattice_embedding(lattices)
 
         for i in range(0, self.num_layers):
-            node_features = self._modules["csp_layer_%d" % i](
+            node_features = self._modules[f"csp_layer_{i}"](
                 node_features,
                 frac_coords,
                 lattices,
