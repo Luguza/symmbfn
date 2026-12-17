@@ -137,7 +137,7 @@ class bfn4CSP(bfnBase):
             assets: (mu_coord, coord_pred, gamma_coord) for inspection.
         """
         ks = ks.view(-1, 6)
-        # types = torch.nn.functional.one_hot(x, num_classes=self.max_atoms)
+        # types = torch.nn.functional.one_hot(x, num_classes=self.num_atom_types)
         site_syms = site_syms.view((-1, site_syms.size()[-1]))
         # type = torch.unsqueeze(x, dim=-1)
         mask = t > self.t_min

@@ -17,7 +17,7 @@ NUM_NODES = int(NUM_ATOMS.sum())
 SEGMENT_IDS = torch.repeat_interleave(torch.arange(NUM_CRYSTALS), NUM_ATOMS)
 TIMES = torch.tensor([[0.3], [0.00001], [0.9]])
 SAMPLE_STEPS = 5
-MAX_ATOMS = 100
+NUM_ATOM_TYPES = 100
 MAX_AXES = 15
 MAX_SYMS = 13
 REFERENCE_TOLERANCE = 1e-5
@@ -34,7 +34,7 @@ def tiny_cspnet(pred_atom_type: bool, smooth: bool) -> CSPNet:
         hidden_dim=32,
         latent_dim=16,
         num_layers=2,
-        max_atoms=MAX_ATOMS,
+        num_atom_types=NUM_ATOM_TYPES,
         num_freqs=8,
         smooth=smooth,
         pred_atom_type=pred_atom_type,
@@ -63,7 +63,7 @@ def build_dng() -> bfn4DNG:
 def training_batch() -> dict[str, torch.Tensor]:
     torch.manual_seed(SEED)
     return {
-        "x": torch.randint(1, MAX_ATOMS, (NUM_NODES,)),
+        "x": torch.randint(1, NUM_ATOM_TYPES, (NUM_NODES,)),
         "pos": torch.rand(NUM_NODES, 3),
         "ks": torch.randn(NUM_CRYSTALS, 6),
         "num_atoms": NUM_ATOMS,
@@ -131,7 +131,7 @@ def test_dng_losses_match_reference():
 def test_dng_sample_matches_reference():
     coords, types, ks, site_syms = sample(build_dng())
     assert coords.shape == (NUM_NODES, 3)
-    assert types.shape == (NUM_NODES, MAX_ATOMS)
+    assert types.shape == (NUM_NODES, NUM_ATOM_TYPES)
     assert ks.shape == (NUM_CRYSTALS, 6)
     assert site_syms.shape == (NUM_NODES, MAX_AXES, MAX_SYMS)
     assert_sums_match((coords, ks), DNG_SAMPLE_SUMS)

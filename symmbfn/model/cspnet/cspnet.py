@@ -10,8 +10,6 @@ from torch_scatter import scatter
 
 # from einops import rearrange, repeat
 
-MAX_ATOMIC_NUM = 100
-
 
 # Adapted from github.com/sibasmarak/SymmCD, symmcd/pl_modules/diffusion_w_site_symm.py.
 class SinusoidalTimeEmbeddings(nn.Module):
@@ -244,7 +242,7 @@ class CSPNet(nn.Module):
         hidden_dim: int = 512,
         latent_dim: int = 256,
         num_layers: int = 6,
-        max_atoms: int = 1,
+        num_atom_types: int = 1,
         act_fn: str = "silu",
         dis_emb: str = "sin",
         num_freqs: int = 10,
@@ -272,7 +270,7 @@ class CSPNet(nn.Module):
             hidden_dim: size of the node features h.
             latent_dim: size of each input embedding and of ℓ.
             num_layers: number of CSPLayers.
-            max_atoms: number of atom types.
+            num_atom_types: number of atom types, i.e. the largest atomic number.
             act_fn: activation of the CSPLayers; only "silu" is supported.
             dis_emb: "sin" for the periodic distance embedding, "none" for the raw
                 differences x_j − x_i.
@@ -281,7 +279,7 @@ class CSPNet(nn.Module):
             max_syms: number of site-symmetry classes per axis.
             ln: apply LayerNorm in each CSPLayer and before the heads.
             smooth: embed atom types as probabilities with a linear layer; else
-                look up integer atom types 1, …, max_atoms.
+                look up integer atom types 1, …, num_atom_types.
             pred_atom_type: add the atom-type head â.
             pred_scalar: return one scalar per crystal from g instead of the heads.
         """
@@ -289,9 +287,9 @@ class CSPNet(nn.Module):
 
         self.smooth = smooth
         if self.smooth:
-            self.node_embedding = nn.Linear(max_atoms, latent_dim)
+            self.node_embedding = nn.Linear(num_atom_types, latent_dim)
         else:
-            self.node_embedding = nn.Embedding(max_atoms, latent_dim)
+            self.node_embedding = nn.Embedding(num_atom_types, latent_dim)
         self.spacegroup_embedding = nn.Embedding(max_spacegroup, latent_dim)
         self.coord_embedding = nn.Linear(3, latent_dim)
         self.sym_axis_embedding = nn.Linear(max_syms, latent_dim)
@@ -324,7 +322,7 @@ class CSPNet(nn.Module):
             self.final_layer_norm = nn.LayerNorm(hidden_dim)
         if self.pred_atom_type:
             self.atom_type_out = nn.Sequential(
-                nn.Linear(hidden_dim, MAX_ATOMIC_NUM), nn.Softmax(dim=1)
+                nn.Linear(hidden_dim, num_atom_types), nn.Softmax(dim=1)
             )
         self.pred_scalar = pred_scalar
         if self.pred_scalar:
@@ -363,7 +361,7 @@ class CSPNet(nn.Module):
 
         Args:
             t: [num_crystals, 1] times.
-            atom_types: [num_nodes, max_atoms] type probabilities if smooth, else
+            atom_types: [num_nodes, num_atom_types] type probabilities if smooth, else
                 [num_nodes] integer atom types.
             frac_coords: [num_nodes, 3] fractional coordinates x.
             lattices: [num_crystals, 6] lattice parameters L.
@@ -378,7 +376,7 @@ class CSPNet(nn.Module):
         Returns:
             If pred_scalar, [num_crystals, 1] scalars. Else the tuple
             lattice_out [num_crystals, 6] L̂, coord_out [num_nodes, 3] x̂,
-            atom_type_probs [num_nodes, 100] â (only if pred_atom_type) and
+            atom_type_probs [num_nodes, num_atom_types] â (only if pred_atom_type) and
             sym_out [num_nodes, 15, 13] ŝ.
         """
         t = self.time_embedding(t)

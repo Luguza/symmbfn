@@ -27,7 +27,7 @@ class bfn4DNG(bfnBase):
         beta1_sym: Final accuracy beta(1) of the site-symmetry flow.
         smooth: Unused.
         pred_atom_type: Unused.
-        max_atoms: Number of atom-type classes K.
+        num_atom_types: Number of atom-type classes K.
         max_axes: Number of site-symmetry axes per atom.
         max_syms: Number of symmetry classes K per axis.
         device: Device for the schedule constants.
@@ -44,7 +44,7 @@ class bfn4DNG(bfnBase):
         beta1_sym: float,
         smooth: bool = True,
         pred_atom_type: bool = True,
-        max_atoms: int = 100,
+        num_atom_types: int = 100,
         max_axes: int = 15,
         max_syms: int = 13,
         device: torch.device = DEVICE,
@@ -58,7 +58,7 @@ class bfn4DNG(bfnBase):
             beta1_sym=beta1_sym,
             smooth=smooth,
             pred_atom_type=pred_atom_type,
-            max_atoms=max_atoms,
+            num_atom_types=num_atom_types,
             max_axes=max_axes,
             max_syms=max_syms,
             device=device,
@@ -99,7 +99,7 @@ class bfn4DNG(bfnBase):
             time: [B, 1] time per crystal.
             mu_pos_t: [N, 3] coordinate means of the N asymmetric atoms.
             gamma_coord: [N, 1] gamma(t) of the coordinate flow.
-            theta_type: [N, max_atoms] atom-type probabilities.
+            theta_type: [N, num_atom_types] atom-type probabilities.
             mu_lattice_t: [B, 6] lattice ks means of the B crystals.
             gamma_lattice: [B, 1] gamma(t) of the lattice flow.
             num_atoms: [B] asymmetric atoms per crystal.
@@ -111,7 +111,7 @@ class bfn4DNG(bfnBase):
 
         Returns:
             coord_pred: [N, 3] predicted fractional coordinates in [0, 1).
-            k_hat: [N, max_atoms] predicted atom-type probabilities.
+            k_hat: [N, num_atom_types] predicted atom-type probabilities.
             lattice_pred: [B, 6] predicted ks, masked by the space group.
             sym_out: [N * max_axes, max_syms] predicted site-symmetry probabilities.
         """
@@ -186,7 +186,7 @@ class bfn4DNG(bfnBase):
             assets: (mu_coord, k_hat, coord_pred, gamma_coord) for inspection.
         """
         ks = ks.view(-1, 6)
-        types = F.one_hot(x, num_classes=self.max_atoms)
+        types = F.one_hot(x, num_classes=self.num_atom_types)
         site_syms = site_syms.view((-1, site_syms.size()[-1]))
         # type = torch.unsqueeze(x, dim=-1)
         mask = t > self.t_min
@@ -298,7 +298,7 @@ class bfn4DNG(bfnBase):
 
         Returns:
             A one-element list with the tuple (coords [N, 3], atom types one-hot
-            [N, max_atoms], ks [B, 6], site symmetries one-hot [N, 15, 13]).
+            [N, num_atom_types], ks [B, 6], site symmetries one-hot [N, 15, 13]).
         """
         mu_pos_t = torch.zeros((n_nodes, 3)).to(self.device)  # [N, 3] coordinates prior
         mu_lattice_t = torch.zeros((num_crystals, 6)).to(self.device)
@@ -306,8 +306,8 @@ class bfn4DNG(bfnBase):
         ro_coord = torch.tensor(1, dtype=torch.float32).to(self.device)
         ro_lattice = torch.tensor(1, dtype=torch.float32).to(self.device)
 
-        theta_type = torch.ones((n_nodes, self.max_atoms)).to(self.device) * (
-            1 / self.max_atoms
+        theta_type = torch.ones((n_nodes, self.num_atom_types)).to(self.device) * (
+            1 / self.num_atom_types
         )
         theta_sym = torch.ones((n_nodes * self.max_axes, self.max_syms)).to(
             self.device
@@ -383,7 +383,7 @@ class bfn4DNG(bfnBase):
         )
 
         type_final = F.one_hot(
-            torch.multinomial(k_hat_final, num_samples=1), self.max_atoms
+            torch.multinomial(k_hat_final, num_samples=1), self.num_atom_types
         ).squeeze()
         sym_final = F.one_hot(
             torch.multinomial(sym_final_out, num_samples=1), self.max_syms

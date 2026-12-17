@@ -26,7 +26,7 @@ class bfnBase(nn.Module):
         beta1_sym: Final accuracy beta(1) of the site-symmetry flow.
         smooth: Unused.
         pred_atom_type: Unused.
-        max_atoms: Number of atom-type classes K.
+        num_atom_types: Number of atom-type classes K.
         max_axes: Number of site-symmetry axes per atom.
         max_syms: Number of symmetry classes K per axis.
         device: Device for the schedule constants.
@@ -42,7 +42,7 @@ class bfnBase(nn.Module):
         beta1_sym: float,
         smooth: bool = True,
         pred_atom_type: bool = True,
-        max_atoms: int = 100,
+        num_atom_types: int = 100,
         max_axes: int = 15,
         max_syms: int = 13,
         device: torch.device = DEVICE,
@@ -53,7 +53,7 @@ class bfnBase(nn.Module):
     ):
         super().__init__()
         self.cspnet = cspnet
-        self.max_atoms = max_atoms
+        self.num_atom_types = num_atom_types
         self.max_axes = max_axes
         self.max_syms = max_syms
         self.device = device

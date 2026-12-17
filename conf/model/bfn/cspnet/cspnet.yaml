@@ -8,4 +8,4 @@ num_freqs: 128
 ln: true
 smooth: ${model.bfn.smooth}
 pred_atom_type: ${model.bfn.pred_atom_type}
-max_atoms: ${model.bfn.max_atoms}
+num_atom_types: ${model.bfn.num_atom_types}
