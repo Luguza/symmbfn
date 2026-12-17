@@ -13,7 +13,7 @@ from symmbfn.model.bfn.bfn_base import bfnBase
 
 
 class bfn4CSP(bfnBase):
-    """Bayesian flow network for crystal structure prediction (CSP) of symmetric crystals.
+    """Bayesian flow network for crystal structure prediction (CSP) of crystals.
 
     Given the atom types, space group and atom count, generates the Wyckoff site
     symmetries, fractional coordinates of the asymmetric unit and the lattice ks.

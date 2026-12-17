@@ -12,7 +12,7 @@ DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
 class bfnBase(nn.Module):
-    """Bayesian flow network for symmetric crystals.
+    """Bayesian flow network over the symmetry-reduced representation of crystals.
 
     Holds the schedules and the BFN operations of Graves et al.: the Bayesian flow
     distributions, the continuous-time losses and the Bayesian updates.

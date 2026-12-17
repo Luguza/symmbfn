@@ -14,7 +14,7 @@ from symmbfn.model.cspnet.cspnet import CSPNet
 
 
 class bfn4DNG(bfnBase):
-    """Bayesian flow network for de novo generation (DNG) of symmetric crystals.
+    """Bayesian flow network for de novo generation (DNG) of crystals.
 
     Generates atom types, Wyckoff site symmetries, fractional coordinates of the
     asymmetric unit and the lattice ks, given a space group and atom count.

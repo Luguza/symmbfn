@@ -241,7 +241,8 @@ class CSPLayer(nn.Module):
 
 # Adapted from github.com/jiaor17/DiffCSP, diffcsp/pl_modules/cspnet.py.
 class CSPNet(nn.Module):
-    """Message passing network that predicts the variables of symmetric crystals."""
+    """Message passing network that predicts the asymmetric unit, site symmetries and
+    lattice of a crystal."""
 
     def __init__(
         self,
