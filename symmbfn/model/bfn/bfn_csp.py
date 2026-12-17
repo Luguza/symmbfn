@@ -1,3 +1,6 @@
+# Structure follows bfn4MolEGNN in github.com/GenSI-THUAIR/GeoBFN,
+#   core/model/bfn/bfn_base.py.
+
 from __future__ import annotations
 
 import torch

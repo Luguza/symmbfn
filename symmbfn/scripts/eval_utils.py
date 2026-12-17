@@ -1,3 +1,5 @@
+# Adapted from github.com/jiaor17/DiffCSP, scripts/eval_utils.py.
+
 from __future__ import annotations
 
 import itertools

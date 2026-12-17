@@ -1,3 +1,5 @@
+# Adapted from github.com/jiaor17/DiffCSP, diffcsp/pl_data/dataset.py.
+
 from __future__ import annotations
 
 import os

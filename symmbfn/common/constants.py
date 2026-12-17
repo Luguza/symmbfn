@@ -1,3 +1,5 @@
+# Adapted from github.com/txie-93/cdvae, cdvae/common/constants.py.
+
 CompScalerMeans = [
     21.194441759304013,
     58.20212663122281,

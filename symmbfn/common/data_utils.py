@@ -1,3 +1,6 @@
+# Adapted from github.com/txie-93/cdvae, cdvae/common/data_utils.py,
+#   except where a definition names another source.
+
 from __future__ import annotations
 
 import warnings
@@ -76,10 +79,12 @@ CrystalNN = local_env.CrystalNN(
 )
 
 
+# Adapted from github.com/sibasmarak/SymmCD, symmcd/common/data_utils.py.
 def frobenius_prod(A: npt.NDArray[np.float64], B: npt.NDArray[np.float64]):
     return np.trace(A.T @ B)
 
 
+# Adapted from github.com/sibasmarak/SymmCD, symmcd/common/data_utils.py.
 def lattice_to_ks(L: npt.NDArray[np.float64]):
     ks = np.zeros(6)
     # Lattice vectors are the rows of L, so the paper's L = Q exp(S) reads L = exp(S) Q here,
@@ -92,6 +97,7 @@ def lattice_to_ks(L: npt.NDArray[np.float64]):
     return ks
 
 
+# Adapted from github.com/sibasmarak/SymmCD, symmcd/common/data_utils.py.
 def lattice_from_ks(ks: torch.Tensor):
     ks = ks.reshape(6, 1, 1)
     S = np.multiply(ks, B_MATRICES).sum(0)
@@ -99,6 +105,7 @@ def lattice_from_ks(ks: torch.Tensor):
     return torch.tensor(L)
 
 
+# Adapted from github.com/sibasmarak/SymmCD, symmcd/common/data_utils.py.
 def sg_to_ks_mask(sg: torch.Tensor):
     n_lattices = sg.shape[0]
     ks_mask = torch.ones((n_lattices, 6)).to(sg.device)
@@ -124,6 +131,7 @@ def sg_to_ks_mask(sg: torch.Tensor):
     return ks_mask, ks_add
 
 
+# Adapted from github.com/sibasmarak/SymmCD, symmcd/common/data_utils.py.
 def mask_ks(ks: torch.Tensor, ks_mask: torch.Tensor, ks_add: torch.Tensor):
     return ks * ks_mask + ks_add
 
@@ -148,6 +156,7 @@ def build_crystal(crystal_str: str, niggli: bool = True, primitive: bool = False
     return canonical_crystal
 
 
+# Adapted from github.com/jiaor17/DiffCSP, diffcsp/common/data_utils.py.
 def get_symmetry_info(crystal: Structure, tol: float = 0.01):
     spga = SpacegroupAnalyzer(crystal, symprec=tol)
     crystal = spga.get_refined_structure()
@@ -199,6 +208,7 @@ def get_symmetry_info(crystal: Structure, tol: float = 0.01):
     return ori_crystal, sym_info
 
 
+# Adapted from github.com/jiaor17/DiffCSP, diffcsp/common/data_utils.py.
 def build_crystal_graph(crystal: Structure, graph_method: str = "crystalnn"):
     """ """
 
@@ -296,6 +306,7 @@ def lattice_params_to_matrix(
     return np.array([vector_a, vector_b, vector_c])
 
 
+# Adapted from github.com/sibasmarak/SymmCD, symmcd/common/data_utils.py.
 def lattices_to_params_shape(lattices: torch.Tensor):
 
     lengths = torch.sqrt(torch.sum(lattices**2, dim=-1))
@@ -355,6 +366,7 @@ class StandardScalerTorch:
         )
 
 
+# Adapted from github.com/jiaor17/DiffCSP, diffcsp/common/data_utils.py.
 def process_one(
     row: pd.Series,
     niggli: bool,
@@ -381,6 +393,7 @@ def process_one(
     return result_dict
 
 
+# Adapted from github.com/jiaor17/DiffCSP, diffcsp/common/data_utils.py.
 def preprocess(
     input_file: str,
     num_workers: int,

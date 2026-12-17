@@ -1,3 +1,5 @@
+# Structure follows github.com/jiaor17/DiffCSP, scripts/evaluate.py.
+
 from __future__ import annotations
 
 import argparse

@@ -1,3 +1,5 @@
+# Adapted from github.com/txie-93/cdvae, cdvae/pl_data/datamodule.py.
+
 from __future__ import annotations
 
 import random

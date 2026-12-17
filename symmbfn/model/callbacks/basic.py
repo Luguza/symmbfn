@@ -1,3 +1,5 @@
+# Adapted from github.com/GenSI-THUAIR/GeoBFN, core/callbacks/basic.py.
+
 from __future__ import annotations
 
 import glob

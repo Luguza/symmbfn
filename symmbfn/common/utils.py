@@ -1,3 +1,5 @@
+# Adapted from github.com/txie-93/cdvae, cdvae/common/utils.py.
+
 import os
 from pathlib import Path
 from typing import Optional

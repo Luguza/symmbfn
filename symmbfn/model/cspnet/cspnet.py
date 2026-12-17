@@ -13,6 +13,7 @@ from torch_scatter import scatter
 MAX_ATOMIC_NUM = 100
 
 
+# Adapted from github.com/sibasmarak/SymmCD, symmcd/pl_modules/diffusion_w_site_symm.py.
 class SinusoidalTimeEmbeddings(nn.Module):
     """Sinusoidal embedding of a scalar time, as in "Attention is all you need"."""
 
@@ -47,6 +48,7 @@ class SinusoidalTimeEmbeddings(nn.Module):
         return embeddings.squeeze(1)
 
 
+# Adapted from github.com/jiaor17/DiffCSP, diffcsp/pl_modules/cspnet.py.
 class SinusoidsEmbedding(nn.Module):
     """Periodic Fourier embedding of fractional vectors."""
 
@@ -82,6 +84,7 @@ class SinusoidsEmbedding(nn.Module):
         return torch.cat((angles.sin(), angles.cos()), dim=-1)
 
 
+# Adapted from github.com/jiaor17/DiffCSP, diffcsp/pl_modules/cspnet.py.
 class CSPLayer(nn.Module):
     """Message passing layer for cspnet."""
 
@@ -178,6 +181,7 @@ class CSPLayer(nn.Module):
         return node_input + node_output
 
 
+# Adapted from github.com/jiaor17/DiffCSP, diffcsp/pl_modules/cspnet.py.
 class CSPNet(nn.Module):
     def __init__(
         self,

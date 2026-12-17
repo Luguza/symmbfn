@@ -66,6 +66,7 @@ COV_Cutoffs = {
 }
 
 
+# Adapted from github.com/sibasmarak/SymmCD, symmcd/pl_modules/diffusion_w_site_symm.py.
 def modify_frac_coords_one(
     frac_coords: torch.Tensor,
     site_symm: torch.Tensor,
@@ -138,6 +139,7 @@ def modify_frac_coords_one(
     return new_frac_coords, len(new_frac_coords), new_atom_types, new_site_symm
 
 
+# Adapted from github.com/jiaor17/DiffCSP, scripts/compute_metrics.py.
 class Crystal:
     def __init__(
         self,
@@ -246,6 +248,7 @@ class Crystal:
         self.struct_fp = np.array(site_fps).mean(axis=0)
 
 
+# Adapted from github.com/jiaor17/DiffCSP, scripts/compute_metrics.py.
 class RecEval:
     def __init__(
         self,
@@ -290,6 +293,7 @@ class RecEval:
         return metrics
 
 
+# Adapted from github.com/jiaor17/DiffCSP, scripts/compute_metrics.py.
 class GenEval:
     def __init__(
         self,
@@ -343,6 +347,7 @@ class GenEval:
         wdist_num_elems = wasserstein_distance(pred_nelems, gt_nelems)
         return {"wdist_num_elems": wdist_num_elems}
 
+    # Adapted from github.com/sibasmarak/SymmCD, scripts/compute_metrics.py.
     def get_spacegroup_wdist(self):
         pred_spacegroup = [c.spacegroup for c in self.valid_samples]
         gt_spacegroup = [c.spacegroup for c in self.gt_crys]
@@ -514,6 +519,7 @@ class GenEval:
         return metrics
 
 
+# Adapted from github.com/jiaor17/DiffCSP, scripts/compute_metrics.py.
 def get_crystal_array_list(file_path: str, batch_idx: int = 0):
     data = load_data(file_path)
     if batch_idx == -1:
@@ -570,6 +576,7 @@ def get_crystal_array_list(file_path: str, batch_idx: int = 0):
     return crys_array_list, true_crystal_array_list
 
 
+# Adapted from github.com/jiaor17/DiffCSP, scripts/compute_metrics.py.
 def get_gt_crys_ori(cif: str):
     structure = Structure.from_str(cif, fmt="cif")
     lattice = structure.lattice

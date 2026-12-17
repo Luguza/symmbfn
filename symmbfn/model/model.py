@@ -8,6 +8,7 @@ from torch_geometric.data import Batch
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 
+# Adapted from github.com/jiaor17/DiffCSP, diffcsp/pl_modules/model.py.
 class BaseModule(pl.LightningModule):
     def __init__(self, *args: object, **kwargs: object) -> None:
         super().__init__()

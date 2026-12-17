@@ -24,6 +24,7 @@ from symmbfn.common.utils import PROJECT_ROOT, get_env
 warnings.filterwarnings("ignore")
 
 
+# Adapted from github.com/jiaor17/DiffCSP, diffcsp/run.py.
 def build_callbacks(cfg: DictConfig) -> list[Callback]:
     callbacks: list[Callback] = []
 

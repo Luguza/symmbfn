@@ -53,12 +53,14 @@ def process_structure(
         return [structure_dict, structure_dict, np.nan, np.nan, np.nan, np.nan, np.nan]
 
 
+# Adapted from github.com/facebookresearch/flowmm, scripts_analysis/ehull.py.
 def get_patched_phase_diagram_mp(path: Path) -> PatchedPhaseDiagram:
     with open(path, "rb") as f:
         ppd_mp = pickle.load(f)
     return ppd_mp
 
 
+# Adapted from github.com/facebookresearch/flowmm, scripts_analysis/ehull.py.
 def get_e_hull_from_phase_diagram(
     ppd_mp: PatchedPhaseDiagram,
     structure: Structure,
