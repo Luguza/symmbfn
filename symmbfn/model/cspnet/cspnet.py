@@ -22,10 +22,12 @@ class SinusoidalTimeEmbeddings(nn.Module):
     """Sinusoidal embedding of a scalar time, as in "Attention is all you need"."""
 
     def __init__(self, dim: int):
-        """Embed a time t with K angular frequencies ω_k = 10000^(−k / (K − 1)),
-        k = 0, …, K − 1, spaced geometrically from ω_0 = 1 down to ω_{K−1} = 1/10000:
+        """Embed a time t with K angular frequencies
+        omega_k = 10000^(-k / (K - 1)), k = 0, ..., K - 1, spaced geometrically from
+        omega_0 = 1 down to omega_{K-1} = 1/10000::
 
-            emb(t) = [sin(ω_k t) for all k;  cos(ω_k t) for all k] ∈ ℝ^dim,  dim = 2K
+            emb(t) = [sin(omega_k t) for all k;  cos(omega_k t) for all k] in R^dim,
+            dim = 2K
 
         Args:
             dim: output size 2K; even, so it splits into K sines and K cosines.
@@ -47,7 +49,7 @@ class SinusoidalTimeEmbeddings(nn.Module):
         frequencies = torch.exp(
             -log_frequency_step * torch.arange(frequency_count, device=time.device)
         )
-        angles = time[:, None] * frequencies[None, :]  # [num_times, 1, K]: ω_k t
+        angles = time[:, None] * frequencies[None, :]  # [num_times, 1, K]: omega_k t
         embeddings = torch.cat((angles.sin(), angles.cos()), dim=-1)
         return embeddings.squeeze(1)
 
@@ -58,10 +60,11 @@ class SinusoidsEmbedding(nn.Module):
 
     def __init__(self, n_frequencies: int = 10, n_space: int = 3):
         """Embed a fractional vector x with D components and K angular frequencies
-        ω_k = 2πk, k = 0, …, K − 1. Integer k makes ψ(x + n) = ψ(x) for every n ∈ ℤ^D:
+        omega_k = 2 pi k, k = 0, ..., K - 1. Integer k makes psi(x + n) = psi(x) for
+        every n in Z^D::
 
-            ψ(x) = [sin(ω_k x_d) for all d, k;  cos(ω_k x_d) for all d, k] ∈ ℝ^dim,
-            dim = 2DK
+            psi(x) = [sin(omega_k x_d) for all d, k;  cos(omega_k x_d) for all d, k]
+                     in R^dim,  dim = 2DK
 
         Args:
             n_frequencies: number of frequencies K.
@@ -80,9 +83,9 @@ class SinusoidsEmbedding(nn.Module):
             x: [num_vectors, D] fractional vectors.
 
         Returns:
-            [num_vectors, dim] embeddings ψ(x).
+            [num_vectors, dim] embeddings psi(x).
         """
-        # [num_vectors, D, K]: ω_k x_d
+        # [num_vectors, D, K]: omega_k x_d
         angles = x.unsqueeze(-1) * self.frequencies[None, None, :].to(x.device)
         angles = angles.reshape(-1, self.n_frequencies * self.n_space)
         return torch.cat((angles.sin(), angles.cos()), dim=-1)
@@ -100,22 +103,23 @@ class CSPLayer(nn.Module):
         ln: bool = False,
         latent_dim: int = 256,
     ):
-        """Update the node features h of every node i from messages over its edges:
+        """Update the node features h of every node i from messages over its edges::
 
-            ĥ_i = LN(h_i)
-            m_ij = φ_m(ĥ_i, ĥ_j, ℓ, ψ(x_j − x_i))
+            h_norm_i = LN(h_i)
+            m_ij = phi_m(h_norm_i, h_norm_j, lattice_emb, psi(x_j - x_i))
             m_i = mean over the edges (i, j) of m_ij
-            h_i ← h_i + φ_h(ĥ_i, m_i)
+            h_i <- h_i + phi_h(h_norm_i, m_i)
 
-        φ_m and φ_h are two-layer MLPs with act_fn after each layer, ℓ is the
-        lattice embedding of the node's crystal and ψ the distance embedding.
+        phi_m and phi_h are two-layer MLPs with act_fn after each layer, lattice_emb
+        is the lattice embedding of the node's crystal and psi the distance
+        embedding.
 
         Args:
             hidden_dim: size of the node features h.
             act_fn: activation after each MLP layer.
-            dis_emb: distance embedding ψ; None feeds the raw differences x_j − x_i.
-            ln: apply the LayerNorm LN; without it, ĥ = h.
-            latent_dim: size of the lattice embedding ℓ.
+            dis_emb: distance embedding psi; None feeds the raw differences x_j - x_i.
+            ln: apply the LayerNorm LN; without it, h_norm = h.
+            latent_dim: size of the lattice embedding lattice_emb.
         """
         super().__init__()
 
@@ -151,15 +155,15 @@ class CSPLayer(nn.Module):
         """Compute the message m_ij of every edge.
 
         Args:
-            node_features: [num_nodes, hidden_dim] features ĥ.
+            node_features: [num_nodes, hidden_dim] features h_norm.
             frac_coords: [num_nodes, 3] fractional coordinates x; used only when
                 frac_diff is None.
-            lattices: [num_crystals, latent_dim] lattice embeddings ℓ.
+            lattices: [num_crystals, latent_dim] lattice embeddings lattice_emb.
             edge_index: [2, num_edges] receiving node i and sending node j of each
                 edge.
             edge2graph: [num_edges] index of the crystal in the batch that each
                 edge belongs to.
-            frac_diff: [num_edges, 3] differences x_j − x_i, or None to compute them.
+            frac_diff: [num_edges, 3] differences x_j - x_i, or None to compute them.
 
         Returns:
             [num_edges, hidden_dim] messages m_ij.
@@ -182,16 +186,16 @@ class CSPLayer(nn.Module):
         messages: torch.Tensor,
         edge_index: torch.Tensor,
     ):
-        """Average the messages at each receiving node and apply φ_h.
+        """Average the messages at each receiving node and apply phi_h.
 
         Args:
-            node_features: [num_nodes, hidden_dim] features ĥ.
+            node_features: [num_nodes, hidden_dim] features h_norm.
             messages: [num_edges, hidden_dim] messages m_ij.
             edge_index: [2, num_edges] receiving node i and sending node j of each
                 edge.
 
         Returns:
-            [num_nodes, hidden_dim] updates φ_h(ĥ_i, m_i).
+            [num_nodes, hidden_dim] updates phi_h(h_norm_i, m_i).
         """
         agg = scatter(
             messages,
@@ -219,15 +223,15 @@ class CSPLayer(nn.Module):
             node_features: [num_nodes, hidden_dim] features h.
             frac_coords: [num_nodes, 3] fractional coordinates x; used only when
                 frac_diff is None.
-            lattices: [num_crystals, latent_dim] lattice embeddings ℓ.
+            lattices: [num_crystals, latent_dim] lattice embeddings lattice_emb.
             edge_index: [2, num_edges] receiving node i and sending node j of each
                 edge.
             edge2graph: [num_edges] index of the crystal in the batch that each
                 edge belongs to.
-            frac_diff: [num_edges, 3] differences x_j − x_i, or None to compute them.
+            frac_diff: [num_edges, 3] differences x_j - x_i, or None to compute them.
 
         Returns:
-            [num_nodes, hidden_dim] updated features h_i + φ_h(ĥ_i, m_i).
+            [num_nodes, hidden_dim] updated features h_i + phi_h(h_norm_i, m_i).
         """
         node_input = node_features
         if self.ln:
@@ -258,32 +262,35 @@ class CSPNet(nn.Module):
         pred_atom_type: bool = True,
         pred_scalar: bool = False,
     ):
-        """Embed each node (atom) i, apply num_layers CSPLayers, then read out:
+        """Embed each node (atom) i, apply num_layers CSPLayers, then read out::
 
-            h_i = W_in [E_a(a_i) ‖ τ(t) ‖ E_G(G) ‖ Σ_k W_s s_ik ‖ W_x x_i]
-            ℓ = W_L L
-            h ← CSPLayer(h, x, ℓ), num_layers times
-            h̄_i = LN(h_i)
-            x̂_i = W_x' h̄_i,  â_i = softmax(W_a h̄_i),  ŝ_ik = softmax((W_s' h̄_i)_k)
-            L̂ = W_L' g,  g = mean over the nodes of the crystal of h̄_i
+            h_i = W_in concat(E_a(a_i), tau(t), E_G(G), sum_k W_s s_ik, W_x x_i)
+            lattice_emb = W_L L
+            h <- CSPLayer(h, x, lattice_emb), num_layers times
+            h_norm_i = LN(h_i)
+            x_pred_i = W_x' h_norm_i
+            a_pred_i = softmax(W_a h_norm_i)
+            s_pred_ik = softmax((W_s' h_norm_i)_k)
+            L_pred = W_L' g,  g = mean over the nodes of the crystal of h_norm_i
 
-        a_i is the atom type, t the time, G the space group, s_ik the site
-        symmetry on axis k = 1, …, 15, x_i the fractional coordinates and L the
-        lattice; τ is the sinusoidal time embedding.
+        a_i is the atom type (a probability vector if smooth, else an integer), t
+        the time, G the space group, s_ik in R^13 the probabilities of the 13
+        symmetries on axis k = 1, ..., 15, x_i the fractional coordinates and L the
+        lattice; tau is the sinusoidal time embedding.
 
         Args:
             hidden_dim: size of the node features h.
-            latent_dim: size of each input embedding and of ℓ.
+            latent_dim: size of each input embedding and of lattice_emb.
             num_layers: number of CSPLayers.
             num_atom_types: number of atom types, i.e. the largest atomic number.
             act_fn: activation of the CSPLayers; only "silu" is supported.
             dis_emb: "sin" for the periodic distance embedding, "none" for the raw
-                differences x_j − x_i.
+                differences x_j - x_i.
             num_freqs: number of frequencies K of the distance embedding.
             ln: apply LayerNorm in each CSPLayer and before the heads.
             smooth: embed atom types as probabilities with a linear layer; else
-                look up integer atom types 1, …, num_atom_types.
-            pred_atom_type: add the atom-type head â.
+                look up integer atom types 1, ..., num_atom_types.
+            pred_atom_type: add the atom-type head a_pred.
             pred_scalar: return one scalar per crystal from g instead of the heads.
         """
         super().__init__()
@@ -341,8 +348,8 @@ class CSPNet(nn.Module):
             frac_coords: [num_nodes, 3] fractional coordinates x.
 
         Returns:
-            edges: [2, num_edges] node pairs (i, j), num_edges = Σ num_atoms².
-            frac_diff: [num_edges, 3] differences x_j − x_i.
+            edges: [2, num_edges] node pairs (i, j), num_edges = sum of num_atoms^2.
+            frac_diff: [num_edges, 3] differences x_j - x_i.
         """
         per_crystal = [torch.ones(n, n, device=num_atoms.device) for n in num_atoms]
         fc_edges, _ = dense_to_sparse(torch.block_diag(*per_crystal))
@@ -378,9 +385,9 @@ class CSPNet(nn.Module):
 
         Returns:
             If pred_scalar, [num_crystals, 1] scalars. Else the tuple
-            lattice_out [num_crystals, 6] L̂, coord_out [num_nodes, 3] x̂,
-            atom_type_probs [num_nodes, num_atom_types] â (only if pred_atom_type) and
-            sym_out [num_nodes, 15, 13] ŝ.
+            lattice_out [num_crystals, 6] L_pred, coord_out [num_nodes, 3] x_pred,
+            atom_type_probs [num_nodes, num_atom_types] a_pred (only if
+            pred_atom_type) and sym_out [num_nodes, 15, 13] s_pred.
         """
         t = self.time_embedding(t)
         spacegroup = self.spacegroup_embedding(spacegroup)
