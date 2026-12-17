@@ -94,14 +94,12 @@ class CSPLayer(nn.Module):
         act_fn: nn.Module = nn.SiLU(),
         dis_emb: SinusoidsEmbedding | None = None,
         ln: bool = False,
-        ip: bool = False,
         latent_dim: int = 256,
     ):
         super().__init__()
 
         self.dis_dim = 3
         self.dis_emb = dis_emb
-        self.ip = ip
         if dis_emb is not None:
             self.dis_dim = dis_emb.dim
         self.edge_mlp = nn.Sequential(
@@ -136,9 +134,8 @@ class CSPLayer(nn.Module):
             frac_diff = xj - xi  # % 1.
         if self.dis_emb is not None:
             frac_diff = self.dis_emb(frac_diff)
-        lattice_ips_flatten = lattices
-        lattice_ips_flatten_edges = lattice_ips_flatten[edge2graph]
-        edges_input = torch.cat([hi, hj, lattice_ips_flatten_edges, frac_diff], dim=1)
+        lattice_per_edge = lattices[edge2graph]
+        edges_input = torch.cat([hi, hj, lattice_per_edge, frac_diff], dim=1)
 
         edge_features = self.edge_mlp(edges_input)
         return edge_features
@@ -195,14 +192,12 @@ class CSPNet(nn.Module):
         max_spacegroup: int = 231,
         max_syms: int = 13,
         ln: bool = True,
-        ip: bool = True,
         smooth: bool = True,
         pred_type: bool = True,
         pred_scalar: bool = False,
     ):
         super().__init__()
 
-        self.ip = ip
         self.smooth = smooth
         if self.smooth:
             self.node_embedding = nn.Linear(max_atoms, latent_dim)
@@ -228,7 +223,6 @@ class CSPNet(nn.Module):
                     self.act_fn,
                     self.dis_emb,
                     ln=ln,
-                    ip=ip,
                     latent_dim=latent_dim,
                 ),
             )
@@ -314,8 +308,6 @@ class CSPNet(nn.Module):
             return self.scalar_out(graph_features)
 
         lattice_out = self.lattice_out(graph_features)
-        if self.ip:
-            lattice_out = torch.einsum("bij,bjk->bik", lattice_out, lattices)
         if self.pred_type:
             type_out = self.type_out(node_features)
             return lattice_out, coord_out, type_out, sym_out

@@ -36,7 +36,6 @@ def tiny_cspnet(pred_type: bool, smooth: bool) -> CSPNet:
         num_layers=2,
         max_atoms=MAX_ATOMS,
         num_freqs=8,
-        ip=False,
         smooth=smooth,
         pred_type=pred_type,
     )
