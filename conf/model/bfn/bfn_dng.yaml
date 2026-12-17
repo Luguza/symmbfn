@@ -6,7 +6,7 @@ beta1_sym: 1.5
 sample_steps: 100
 t_min: 0.0001
 smooth: True
-pred_type: True
+pred_atom_type: True
 max_atoms: 100
 
 

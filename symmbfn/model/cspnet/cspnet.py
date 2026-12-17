@@ -193,7 +193,7 @@ class CSPNet(nn.Module):
         max_syms: int = 13,
         ln: bool = True,
         smooth: bool = True,
-        pred_type: bool = True,
+        pred_atom_type: bool = True,
         pred_scalar: bool = False,
     ):
         super().__init__()
@@ -229,12 +229,12 @@ class CSPNet(nn.Module):
         self.num_layers = num_layers
         self.coord_out = nn.Linear(hidden_dim, 3)
         self.lattice_out = nn.Linear(hidden_dim, 6, bias=False)
-        self.pred_type = pred_type
+        self.pred_atom_type = pred_atom_type
         self.ln = ln
         if self.ln:
             self.final_layer_norm = nn.LayerNorm(hidden_dim)
-        if self.pred_type:
-            self.type_out = nn.Sequential(
+        if self.pred_atom_type:
+            self.atom_type_out = nn.Sequential(
                 nn.Linear(hidden_dim, MAX_ATOMIC_NUM), nn.Softmax(dim=1)
             )
         self.pred_scalar = pred_scalar
@@ -308,8 +308,8 @@ class CSPNet(nn.Module):
             return self.scalar_out(graph_features)
 
         lattice_out = self.lattice_out(graph_features)
-        if self.pred_type:
-            type_out = self.type_out(node_features)
-            return lattice_out, coord_out, type_out, sym_out
+        if self.pred_atom_type:
+            atom_type_probs = self.atom_type_out(node_features)
+            return lattice_out, coord_out, atom_type_probs, sym_out
 
         return lattice_out, coord_out, sym_out

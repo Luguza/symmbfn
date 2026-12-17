@@ -29,7 +29,7 @@ DNG_LOSS_SUMS = (74.314247, 113.03304, 13139.442, 418.09213)
 DNG_SAMPLE_SUMS = (8.3052664, -21.742502)
 
 
-def tiny_cspnet(pred_type: bool, smooth: bool) -> CSPNet:
+def tiny_cspnet(pred_atom_type: bool, smooth: bool) -> CSPNet:
     return CSPNet(
         hidden_dim=32,
         latent_dim=16,
@@ -37,21 +37,23 @@ def tiny_cspnet(pred_type: bool, smooth: bool) -> CSPNet:
         max_atoms=MAX_ATOMS,
         num_freqs=8,
         smooth=smooth,
-        pred_type=pred_type,
+        pred_atom_type=pred_atom_type,
     )
 
 
 def build_csp() -> bfn4CSP:
     torch.manual_seed(SEED)
     return bfn4CSP(
-        cspnet=tiny_cspnet(pred_type=False, smooth=False), beta1_sym=2.0, device=CPU
+        cspnet=tiny_cspnet(pred_atom_type=False, smooth=False),
+        beta1_sym=2.0,
+        device=CPU,
     )
 
 
 def build_dng() -> bfn4DNG:
     torch.manual_seed(SEED)
     return bfn4DNG(
-        cspnet=tiny_cspnet(pred_type=True, smooth=True),
+        cspnet=tiny_cspnet(pred_atom_type=True, smooth=True),
         beta1=0.75,
         beta1_sym=1.5,
         device=CPU,

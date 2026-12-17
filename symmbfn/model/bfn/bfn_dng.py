@@ -26,7 +26,7 @@ class bfn4DNG(bfnBase):
         beta1: Final accuracy beta(1) of the atom-type flow.
         beta1_sym: Final accuracy beta(1) of the site-symmetry flow.
         smooth: Unused.
-        pred_type: Unused.
+        pred_atom_type: Unused.
         max_atoms: Number of atom-type classes K.
         max_axes: Number of site-symmetry axes per atom.
         max_syms: Number of symmetry classes K per axis.
@@ -43,7 +43,7 @@ class bfn4DNG(bfnBase):
         beta1: float,
         beta1_sym: float,
         smooth: bool = True,
-        pred_type: bool = True,
+        pred_atom_type: bool = True,
         max_atoms: int = 100,
         max_axes: int = 15,
         max_syms: int = 13,
@@ -57,7 +57,7 @@ class bfn4DNG(bfnBase):
             cspnet=cspnet,
             beta1_sym=beta1_sym,
             smooth=smooth,
-            pred_type=pred_type,
+            pred_atom_type=pred_atom_type,
             max_atoms=max_atoms,
             max_axes=max_axes,
             max_syms=max_syms,

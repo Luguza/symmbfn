@@ -7,5 +7,5 @@ dis_emb: sin
 num_freqs: 128
 ln: true
 smooth: ${model.bfn.smooth}
-pred_type: ${model.bfn.pred_type}
+pred_atom_type: ${model.bfn.pred_atom_type}
 max_atoms: ${model.bfn.max_atoms}
