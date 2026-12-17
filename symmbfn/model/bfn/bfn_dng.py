@@ -15,6 +15,9 @@ class bfn4DNG(bfnBase):
     Generates atom types, Wyckoff site symmetries, fractional coordinates of the
     asymmetric unit and the lattice ks, given a space group and atom count.
 
+    Shapes: B is the number of crystals in the batch, N the number of asymmetric
+    atoms over all crystals.
+
     Args:
         cspnet: Network that predicts all variables from the current inputs.
         beta1: Final accuracy beta(1) of the atom-type flow.
@@ -294,7 +297,7 @@ class bfn4DNG(bfnBase):
             A one-element list with the tuple (coords [N, 3], atom types one-hot
             [N, max_atoms], ks [B, 6], site symmetries one-hot [N, 15, 13]).
         """
-        mu_pos_t = torch.zeros((n_nodes, 3)).to(self.device)  # [N, 4] coordinates prior
+        mu_pos_t = torch.zeros((n_nodes, 3)).to(self.device)  # [N, 3] coordinates prior
         mu_lattice_t = torch.zeros((num_crystals, 6)).to(self.device)
 
         ro_coord = torch.tensor(1, dtype=torch.float32).to(self.device)

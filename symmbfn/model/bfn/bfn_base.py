@@ -15,6 +15,10 @@ class bfnBase(nn.Module):
     Holds the schedules and the BFN operations of Graves et al.: the Bayesian flow
     distributions, the continuous-time losses and the Bayesian updates.
 
+    Shapes: N is the number of variables (atoms, crystals, or atoms x 15
+    site-symmetry axes), each a D-dimensional vector or a categorical over K
+    classes.
+
     Args:
         cspnet: Network that predicts all variables from the current inputs.
         beta1_sym: Final accuracy beta(1) of the site-symmetry flow.
@@ -74,10 +78,8 @@ class bfnBase(nn.Module):
             mu ~ N(gamma * x, gamma * (1 - gamma) * I),  gamma = 1 - sigma1^(2t)
 
         Args:
-            x: [N, D] data. For fractional coordinates, N is the number of
-                asymmetric atoms in the batch and D = 3. For the lattice, N is the
-                number of crystals in the batch and D = 6 (the ks).
-            t: [N, 1] time in [0, 1] per row.
+            x: [N, D] data.
+            t: [N, 1] time in [0, 1] per variable.
             sigma1: Scalar, the noise standard deviation reached at t = 1.
 
         Returns:
@@ -115,14 +117,12 @@ class bfnBase(nn.Module):
             theta = softmax(y)
 
         Args:
-            x: [N, K] one-hot data over K classes. For atom types, N is the number
-                of asymmetric atoms and K = 100 elements. For site symmetry, N is
-                atoms x 15 axes and K = 13 symmetry classes per axis.
-            t: [N, 1] time in [0, 1] per row.
+            x: [N, K] one-hot data over K classes.
+            t: [N, 1] time in [0, 1] per variable.
             beta1: Scalar, the accuracy reached at t = 1.
 
         Returns:
-            theta: [N, K] class probabilities per row.
+            theta: [N, K] class probabilities per variable.
         """
         K = x.shape[-1]
         beta = beta1 * (t**2)  # [N, 1]
@@ -140,18 +140,18 @@ class bfnBase(nn.Module):
         t: torch.Tensor,
         sigma1: torch.Tensor,
     ):
-        """Continuous-time BFN loss for continuous data, per row.
+        """Continuous-time BFN loss for continuous data, per variable.
 
             L_inf = -ln(sigma1) * sigma1^(-2t) * ||x - x_pred||^2
 
         Args:
             x: [N, D] true data.
             x_pred: [N, D] predicted data.
-            t: [N, 1] time per row.
+            t: [N, 1] time per variable.
             sigma1: Scalar, the noise standard deviation reached at t = 1.
 
         Returns:
-            [N] loss per row.
+            [N] loss per variable.
         """
         loss = (x_pred - x).view(x.shape[0], -1).abs().pow(2).sum(dim=1)
         return (
@@ -167,7 +167,7 @@ class bfnBase(nn.Module):
         t: torch.Tensor,
         sigma1: torch.Tensor,
     ):
-        """Continuous-time BFN loss for periodic data in [0, 1), per row.
+        """Continuous-time BFN loss for periodic data in [0, 1), per variable.
 
             L_inf = -ln(sigma1) * sigma1^(-2t) * ||d||^2
             d_j = min(delta_j mod 1, -delta_j mod 1),  delta = x_pred - x
@@ -178,11 +178,11 @@ class bfnBase(nn.Module):
         Args:
             x: [N, D] true data.
             x_pred: [N, D] predicted data.
-            t: [N, 1] time per row.
+            t: [N, 1] time per variable.
             sigma1: Scalar, the noise standard deviation reached at t = 1.
 
         Returns:
-            [N] loss per row.
+            [N] loss per variable.
         """
         fst_diff = (x_pred - x) % 1.0
         alt_diff = (x - x_pred) % 1.0
@@ -216,18 +216,18 @@ class bfnBase(nn.Module):
         t: torch.Tensor,
         beta1: torch.Tensor,
     ):
-        """Continuous-time BFN loss for discrete data, per row.
+        """Continuous-time BFN loss for discrete data, per variable.
 
             L_inf = K * beta1 * t * ||x - x_pred||^2
 
         Args:
             x: [N, K] true classes as one-hot vectors over K classes.
             x_pred: [N, K] predicted class probabilities.
-            t: [N] or [N, 1] time per row.
+            t: [N] or [N, 1] time per variable.
             beta1: Scalar, the accuracy reached at t = 1.
 
         Returns:
-            [N] loss per row.
+            [N] loss per variable.
         """
         K = x.shape[-1]
         return K * beta1 * t.view(-1) * ((x - x_pred) ** 2).sum(dim=-1)

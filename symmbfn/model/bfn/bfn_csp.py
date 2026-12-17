@@ -13,6 +13,9 @@ class bfn4CSP(bfnBase):
 
     Given the atom types, space group and atom count, generates the Wyckoff site
     symmetries, fractional coordinates of the asymmetric unit and the lattice ks.
+
+    Shapes: B is the number of crystals in the batch, N the number of asymmetric
+    atoms over all crystals.
     """
 
     def interdependency_modeling(
@@ -242,7 +245,7 @@ class bfn4CSP(bfnBase):
             A one-element list with the tuple (coords [N, 3], atom types [N],
             ks [B, 6], site symmetries one-hot [N, 15, 13]).
         """
-        mu_pos_t = torch.zeros((n_nodes, 3)).to(self.device)  # [N, 4] coordinates prior
+        mu_pos_t = torch.zeros((n_nodes, 3)).to(self.device)  # [N, 3] coordinates prior
         mu_lattice_t = torch.zeros((num_crystals, 6)).to(self.device)
 
         ro_coord = torch.tensor(1, dtype=torch.float32).to(self.device)
