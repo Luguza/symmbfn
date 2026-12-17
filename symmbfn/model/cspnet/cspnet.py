@@ -14,35 +14,72 @@ MAX_ATOMIC_NUM = 100
 
 
 class SinusoidalTimeEmbeddings(nn.Module):
-    """Attention is all you need."""
+    """Sinusoidal embedding of a scalar time, as in "Attention is all you need"."""
 
     def __init__(self, dim: int):
+        """Embed a time t with K angular frequencies ω_k = 10000^(−k / (K − 1)),
+        k = 0, …, K − 1, spaced geometrically from ω_0 = 1 down to ω_{K−1} = 1/10000:
+
+            emb(t) = [sin(ω_k t) for all k;  cos(ω_k t) for all k] ∈ ℝ^dim,  dim = 2K
+
+        Args:
+            dim: output size 2K; even, so it splits into K sines and K cosines.
+        """
         super().__init__()
         self.dim = dim
 
-    def forward(self, time: torch.Tensor):
-        device = time.device
-        half_dim = self.dim // 2
-        embeddings = math.log(10000) / (half_dim - 1)
-        embeddings = torch.exp(torch.arange(half_dim, device=device) * -embeddings)
-        embeddings = time[:, None] * embeddings[None, :]
-        embeddings = torch.cat((embeddings.sin(), embeddings.cos()), dim=-1)
+    def forward(self, time: torch.Tensor) -> torch.Tensor:
+        """Embed each time.
+
+        Args:
+            time: [num_times, 1] times.
+
+        Returns:
+            [num_times, dim] embeddings emb(t).
+        """
+        frequency_count = self.dim // 2  # number of frequencies K
+        log_frequency_step = math.log(10000) / (frequency_count - 1)
+        frequencies = torch.exp(
+            -log_frequency_step * torch.arange(frequency_count, device=time.device)
+        )
+        angles = time[:, None] * frequencies[None, :]  # [num_times, 1, K]: ω_k t
+        embeddings = torch.cat((angles.sin(), angles.cos()), dim=-1)
         return embeddings.squeeze(1)
 
 
 class SinusoidsEmbedding(nn.Module):
+    """Periodic Fourier embedding of fractional vectors."""
+
     def __init__(self, n_frequencies: int = 10, n_space: int = 3):
+        """Embed a fractional vector x with D components and K angular frequencies
+        ω_k = 2πk, k = 0, …, K − 1. Integer k makes ψ(x + n) = ψ(x) for every n ∈ ℤ^D:
+
+            ψ(x) = [sin(ω_k x_d) for all d, k;  cos(ω_k x_d) for all d, k] ∈ ℝ^dim,
+            dim = 2DK
+
+        Args:
+            n_frequencies: number of frequencies K.
+            n_space: number of components D of x.
+        """
         super().__init__()
         self.n_frequencies = n_frequencies
         self.n_space = n_space
         self.frequencies = 2 * math.pi * torch.arange(self.n_frequencies)
         self.dim = self.n_frequencies * 2 * self.n_space
 
-    def forward(self, x: torch.Tensor):
-        emb = x.unsqueeze(-1) * self.frequencies[None, None, :].to(x.device)
-        emb = emb.reshape(-1, self.n_frequencies * self.n_space)
-        emb = torch.cat((emb.sin(), emb.cos()), dim=-1)
-        return emb
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        """Embed each vector.
+
+        Args:
+            x: [num_vectors, D] fractional vectors.
+
+        Returns:
+            [num_vectors, dim] embeddings ψ(x).
+        """
+        # [num_vectors, D, K]: ω_k x_d
+        angles = x.unsqueeze(-1) * self.frequencies[None, None, :].to(x.device)
+        angles = angles.reshape(-1, self.n_frequencies * self.n_space)
+        return torch.cat((angles.sin(), angles.cos()), dim=-1)
 
 
 class CSPLayer(nn.Module):
