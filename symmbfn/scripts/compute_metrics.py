@@ -50,6 +50,12 @@ from symmbfn.scripts.eval_utils import (
 CrystalNNFP = CrystalNNFingerprint.from_preset("ops")
 CompFP = ElementProperty.from_preset("magpie")
 
+# Longest cell edge (A) a generated cell may have before spglib sees it: MP-20 train tops out
+# at 44.5, and on far longer, flat cells spglib segfaults instead of raising.
+MAX_LATTICE_LENGTH = 100.0
+# Smallest cell volume (A^3) a generated cell may have.
+MIN_VOLUME = 0.1
+
 SG_SYM = {spacegroup: Group(spacegroup) for spacegroup in range(1, NUM_SPACEGROUPS + 1)}
 SG_TO_WP_TO_SITE_SYMM = dict()
 for spacegroup in range(1, NUM_SPACEGROUPS + 1):
@@ -179,15 +185,21 @@ class Crystal:
         self.get_fingerprints()
 
     def get_structure(self):
-        if min(self.lengths.tolist()) < 0:
+        lattice = Lattice.from_parameters(
+            *(self.lengths.tolist() + self.angles.tolist())
+        )
+        if max(self.lengths.tolist()) > MAX_LATTICE_LENGTH:
             self.constructed = False
-            self.invalid_reason = "non_positive_lattice"
+            self.invalid_reason = "unrealistically_long_lattice"
+            self.spacegroup = 0
+        elif lattice.volume < MIN_VOLUME:
+            self.constructed = False
+            self.invalid_reason = "unrealistically_small_lattice"
+            self.spacegroup = 0
         else:
             try:
                 self.structure = Structure(
-                    lattice=Lattice.from_parameters(
-                        *(self.lengths.tolist() + self.angles.tolist())
-                    ),
+                    lattice=lattice,
                     species=self.atom_types,
                     coords=self.frac_coords,
                     coords_are_cartesian=False,
@@ -197,9 +209,6 @@ class Crystal:
                     self.structure, symprec=0.1, angle_tolerance=5
                 )
                 self.spacegroup = analyzer.get_space_group_number()
-                if self.structure.volume < 0.1:
-                    self.constructed = False
-                    self.invalid_reason = "unrealistically_small_lattice"
             except Exception:
                 self.constructed = False
                 self.invalid_reason = "construction_raises_exception"
