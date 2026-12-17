@@ -4,6 +4,7 @@ import pytest
 import torch
 import torch.nn.functional as F
 
+from symmbfn.common.constants import NUM_AXIS_SYMMETRIES, NUM_SYMMETRY_AXES
 from symmbfn.model.bfn.bfn_csp import bfn4CSP
 from symmbfn.model.bfn.bfn_dng import bfn4DNG
 from symmbfn.model.cspnet.cspnet import CSPNet
@@ -18,8 +19,6 @@ SEGMENT_IDS = torch.repeat_interleave(torch.arange(NUM_CRYSTALS), NUM_ATOMS)
 TIMES = torch.tensor([[0.3], [0.00001], [0.9]])
 SAMPLE_STEPS = 5
 NUM_ATOM_TYPES = 100
-MAX_AXES = 15
-MAX_SYMS = 13
 REFERENCE_TOLERANCE = 1e-5
 
 # Sums of the outputs of the code at the time this test was written (CPU, SEED).
@@ -69,7 +68,8 @@ def training_batch() -> dict[str, torch.Tensor]:
         "num_atoms": NUM_ATOMS,
         "spacegroup": SPACEGROUPS,
         "site_syms": F.one_hot(
-            torch.randint(0, MAX_SYMS, (NUM_NODES, MAX_AXES)), MAX_SYMS
+            torch.randint(0, NUM_AXIS_SYMMETRIES, (NUM_NODES, NUM_SYMMETRY_AXES)),
+            NUM_AXIS_SYMMETRIES,
         ).float(),
         "segment_ids": SEGMENT_IDS,
     }
@@ -102,7 +102,7 @@ def test_csp_losses_match_reference():
     )
     assert coord_loss.shape == (NUM_NODES,)
     assert lattice_loss.shape == (NUM_CRYSTALS,)
-    assert sym_loss.shape == (NUM_NODES * MAX_AXES,)
+    assert sym_loss.shape == (NUM_NODES * NUM_SYMMETRY_AXES,)
     assert_sums_match((coord_loss, lattice_loss, sym_loss), CSP_LOSS_SUMS)
 
 
@@ -112,7 +112,7 @@ def test_csp_sample_matches_reference():
     assert coords.shape == (NUM_NODES, 3)
     assert torch.equal(sampled_types, types)
     assert ks.shape == (NUM_CRYSTALS, 6)
-    assert site_syms.shape == (NUM_NODES, MAX_AXES, MAX_SYMS)
+    assert site_syms.shape == (NUM_NODES, NUM_SYMMETRY_AXES, NUM_AXIS_SYMMETRIES)
     assert_sums_match((coords, ks), CSP_SAMPLE_SUMS)
 
 
@@ -124,7 +124,7 @@ def test_dng_losses_match_reference():
     assert coord_loss.shape == (NUM_NODES,)
     assert type_loss.shape == (NUM_NODES,)
     assert lattice_loss.shape == (NUM_CRYSTALS,)
-    assert sym_loss.shape == (NUM_NODES * MAX_AXES,)
+    assert sym_loss.shape == (NUM_NODES * NUM_SYMMETRY_AXES,)
     assert_sums_match((coord_loss, type_loss, lattice_loss, sym_loss), DNG_LOSS_SUMS)
 
 
@@ -133,5 +133,5 @@ def test_dng_sample_matches_reference():
     assert coords.shape == (NUM_NODES, 3)
     assert types.shape == (NUM_NODES, NUM_ATOM_TYPES)
     assert ks.shape == (NUM_CRYSTALS, 6)
-    assert site_syms.shape == (NUM_NODES, MAX_AXES, MAX_SYMS)
+    assert site_syms.shape == (NUM_NODES, NUM_SYMMETRY_AXES, NUM_AXIS_SYMMETRIES)
     assert_sums_match((coords, ks), DNG_SAMPLE_SUMS)

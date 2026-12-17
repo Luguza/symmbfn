@@ -7,6 +7,7 @@ import torch
 import torch.nn.functional as F
 
 # from absl import logging
+from symmbfn.common.constants import NUM_AXIS_SYMMETRIES, NUM_SYMMETRY_AXES
 from symmbfn.common.data_utils import mask_ks, sg_to_ks_mask
 from symmbfn.model.bfn.bfn_base import DEVICE, bfnBase
 from symmbfn.model.cspnet.cspnet import CSPNet
@@ -28,8 +29,6 @@ class bfn4DNG(bfnBase):
         smooth: Unused.
         pred_atom_type: Unused.
         num_atom_types: Number of atom-type classes K.
-        max_axes: Number of site-symmetry axes per atom.
-        max_syms: Number of symmetry classes K per axis.
         device: Device for the schedule constants.
         sigma1_coord: Final standard deviation sigma1 of the coordinate flow.
         sigma1_lattice: Final standard deviation sigma1 of the lattice flow.
@@ -45,8 +44,6 @@ class bfn4DNG(bfnBase):
         smooth: bool = True,
         pred_atom_type: bool = True,
         num_atom_types: int = 100,
-        max_axes: int = 15,
-        max_syms: int = 13,
         device: torch.device = DEVICE,
         sigma1_coord: float = 0.02,
         sigma1_lattice: float = 0.02,
@@ -59,8 +56,6 @@ class bfn4DNG(bfnBase):
             smooth=smooth,
             pred_atom_type=pred_atom_type,
             num_atom_types=num_atom_types,
-            max_axes=max_axes,
-            max_syms=max_syms,
             device=device,
             sigma1_coord=sigma1_coord,
             sigma1_lattice=sigma1_lattice,
@@ -103,7 +98,7 @@ class bfn4DNG(bfnBase):
             mu_lattice_t: [B, 6] lattice ks means of the B crystals.
             gamma_lattice: [B, 1] gamma(t) of the lattice flow.
             num_atoms: [B] asymmetric atoms per crystal.
-            theta_sym: [N * max_axes, max_syms] site-symmetry probabilities.
+            theta_sym: [N * 15, 13] site-symmetry probabilities.
             spacegroup: [B] space-group numbers.
             segment_ids: [N] crystal index of each atom.
             prop: [B] conditioning property, or None.
@@ -113,7 +108,7 @@ class bfn4DNG(bfnBase):
             coord_pred: [N, 3] predicted fractional coordinates in [0, 1).
             k_hat: [N, num_atom_types] predicted atom-type probabilities.
             lattice_pred: [B, 6] predicted ks, masked by the space group.
-            sym_out: [N * max_axes, max_syms] predicted site-symmetry probabilities.
+            sym_out: [N * 15, 13] predicted site-symmetry probabilities.
         """
 
         lattice_final, coord_final, k_hat, sym_out = self.cspnet(
@@ -147,7 +142,7 @@ class bfn4DNG(bfnBase):
         )
         coord_pred = coord_pred % 1.0
         # coord_pred = torch.clamp(coord_pred, 0, 1)
-        sym_out = sym_out.view((-1, self.max_syms))
+        sym_out = sym_out.view((-1, NUM_AXIS_SYMMETRIES))
         return coord_pred, k_hat, lattice_pred, sym_out
 
     def continuous_time_losses(
@@ -174,7 +169,7 @@ class bfn4DNG(bfnBase):
             ks: [B, 6] lattice ks.
             num_atoms: [B] asymmetric atoms per crystal.
             spacegroup: [B] space-group numbers.
-            site_syms: One-hot site symmetries, max_axes rows of max_syms per atom.
+            site_syms: One-hot site symmetries, 15 axes of 13 classes per atom.
             segment_ids: [N] crystal index of each atom.
             prop: [B] conditioning property, or None.
 
@@ -182,7 +177,7 @@ class bfn4DNG(bfnBase):
             posloss: [N] coordinate loss per atom.
             type_loss: [N] atom-type loss per atom.
             latticeloss: [B] lattice loss per crystal.
-            sym_loss: [N * max_axes] site-symmetry loss per axis.
+            sym_loss: [N * 15] site-symmetry loss per axis.
             assets: (mu_coord, k_hat, coord_pred, gamma_coord) for inspection.
         """
         ks = ks.view(-1, 6)
@@ -199,7 +194,7 @@ class bfn4DNG(bfnBase):
         theta_type = self.discrete_bayesian_flow(x=types, t=atom_time, beta1=self.beta1)
         theta_sym = self.discrete_bayesian_flow(
             x=site_syms,
-            t=atom_time.repeat_interleave(self.max_axes).unsqueeze(-1),
+            t=atom_time.repeat_interleave(NUM_SYMMETRY_AXES).unsqueeze(-1),
             beta1=self.beta1_sym,
         )
         # sigma1_coord = self.sigma1_coord / (num_atoms.index_select(0, segment_ids).view(-1, 1).float()**(1/3))
@@ -248,7 +243,7 @@ class bfn4DNG(bfnBase):
         sym_loss = self.continuous_time_loss_for_discrete_data(
             x=site_syms,
             x_pred=sym_out,
-            t=atom_time.repeat_interleave(self.max_axes),
+            t=atom_time.repeat_interleave(NUM_SYMMETRY_AXES),
             beta1=self.beta1_sym,
         )
 
@@ -309,9 +304,9 @@ class bfn4DNG(bfnBase):
         theta_type = torch.ones((n_nodes, self.num_atom_types)).to(self.device) * (
             1 / self.num_atom_types
         )
-        theta_sym = torch.ones((n_nodes * self.max_axes, self.max_syms)).to(
+        theta_sym = torch.ones((n_nodes * NUM_SYMMETRY_AXES, NUM_AXIS_SYMMETRIES)).to(
             self.device
-        ) * (1 / self.max_syms)
+        ) * (1 / NUM_AXIS_SYMMETRIES)
 
         if sample_steps is None:
             sample_steps = self.sample_steps
@@ -386,8 +381,8 @@ class bfn4DNG(bfnBase):
             torch.multinomial(k_hat_final, num_samples=1), self.num_atom_types
         ).squeeze()
         sym_final = F.one_hot(
-            torch.multinomial(sym_final_out, num_samples=1), self.max_syms
+            torch.multinomial(sym_final_out, num_samples=1), NUM_AXIS_SYMMETRIES
         ).squeeze()
-        sym_final = sym_final.view(-1, self.max_axes, self.max_syms)
+        sym_final = sym_final.view(-1, NUM_SYMMETRY_AXES, NUM_AXIS_SYMMETRIES)
         theta_traj.append((mu_pos_final, type_final, mu_lattice_final, sym_final))
         return theta_traj

@@ -8,6 +8,12 @@ import torch.nn.functional as F
 from torch_geometric.utils import dense_to_sparse
 from torch_scatter import scatter
 
+from symmbfn.common.constants import (
+    NUM_AXIS_SYMMETRIES,
+    NUM_SPACEGROUPS,
+    NUM_SYMMETRY_AXES,
+)
+
 # from einops import rearrange, repeat
 
 
@@ -246,8 +252,6 @@ class CSPNet(nn.Module):
         act_fn: str = "silu",
         dis_emb: str = "sin",
         num_freqs: int = 10,
-        max_spacegroup: int = 231,
-        max_syms: int = 13,
         ln: bool = True,
         smooth: bool = True,
         pred_atom_type: bool = True,
@@ -275,8 +279,6 @@ class CSPNet(nn.Module):
             dis_emb: "sin" for the periodic distance embedding, "none" for the raw
                 differences x_j − x_i.
             num_freqs: number of frequencies K of the distance embedding.
-            max_spacegroup: size of the space-group embedding table.
-            max_syms: number of site-symmetry classes per axis.
             ln: apply LayerNorm in each CSPLayer and before the heads.
             smooth: embed atom types as probabilities with a linear layer; else
                 look up integer atom types 1, …, num_atom_types.
@@ -290,9 +292,9 @@ class CSPNet(nn.Module):
             self.node_embedding = nn.Linear(num_atom_types, latent_dim)
         else:
             self.node_embedding = nn.Embedding(num_atom_types, latent_dim)
-        self.spacegroup_embedding = nn.Embedding(max_spacegroup, latent_dim)
+        self.spacegroup_embedding = nn.Embedding(NUM_SPACEGROUPS + 1, latent_dim)
         self.coord_embedding = nn.Linear(3, latent_dim)
-        self.sym_axis_embedding = nn.Linear(max_syms, latent_dim)
+        self.sym_axis_embedding = nn.Linear(NUM_AXIS_SYMMETRIES, latent_dim)
         self.sym_embedding = nn.Linear(latent_dim, latent_dim)
         self.atom_latent_emb = nn.Linear(5 * latent_dim, hidden_dim)
         self.lattice_embedding = nn.Linear(6, latent_dim)
@@ -327,7 +329,7 @@ class CSPNet(nn.Module):
         self.pred_scalar = pred_scalar
         if self.pred_scalar:
             self.scalar_out = nn.Linear(hidden_dim, 1)
-        self.symm_out = nn.Linear(hidden_dim, 15 * 13)
+        self.symm_out = nn.Linear(hidden_dim, NUM_SYMMETRY_AXES * NUM_AXIS_SYMMETRIES)
         self.time_embedding = SinusoidalTimeEmbeddings(latent_dim)
 
     def gen_edges(self, num_atoms: torch.Tensor, frac_coords: torch.Tensor):
@@ -368,7 +370,7 @@ class CSPNet(nn.Module):
             num_atoms: [num_crystals] nodes per crystal.
             node2graph: [num_nodes] index of the crystal in the batch that each
                 node belongs to.
-            site_syms: [num_nodes * 15, max_syms] site-symmetry probabilities s, one
+            site_syms: [num_nodes * 15, 13] site-symmetry probabilities s, one
                 row per node and axis.
             spacegroup: [num_crystals] space-group numbers G.
             prop: unused.
@@ -382,7 +384,7 @@ class CSPNet(nn.Module):
         t = self.time_embedding(t)
         spacegroup = self.spacegroup_embedding(spacegroup)
         sym_axis_emb = self.sym_axis_embedding(site_syms)
-        sym_axis_emb = sym_axis_emb.view((atom_types.shape[0], 15, -1))
+        sym_axis_emb = sym_axis_emb.view((atom_types.shape[0], NUM_SYMMETRY_AXES, -1))
         sym_axis_emb = torch.sum(sym_axis_emb, dim=1)
         coord_emb = self.coord_embedding(frac_coords)
         edges, frac_diff = self.gen_edges(num_atoms, frac_coords)
@@ -417,7 +419,7 @@ class CSPNet(nn.Module):
 
         coord_out = self.coord_out(node_features)
         sym_out = self.symm_out(node_features)
-        sym_out = sym_out.view(-1, 15, 13)
+        sym_out = sym_out.view(-1, NUM_SYMMETRY_AXES, NUM_AXIS_SYMMETRIES)
         sym_out = F.softmax(sym_out, dim=-1)
         graph_features = scatter(node_features, node2graph, dim=0, reduce="mean")
 

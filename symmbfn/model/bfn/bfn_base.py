@@ -27,8 +27,6 @@ class bfnBase(nn.Module):
         smooth: Unused.
         pred_atom_type: Unused.
         num_atom_types: Number of atom-type classes K.
-        max_axes: Number of site-symmetry axes per atom.
-        max_syms: Number of symmetry classes K per axis.
         device: Device for the schedule constants.
         sigma1_coord: Final standard deviation sigma1 of the coordinate flow.
         sigma1_lattice: Final standard deviation sigma1 of the lattice flow.
@@ -43,8 +41,6 @@ class bfnBase(nn.Module):
         smooth: bool = True,
         pred_atom_type: bool = True,
         num_atom_types: int = 100,
-        max_axes: int = 15,
-        max_syms: int = 13,
         device: torch.device = DEVICE,
         sigma1_coord: float = 0.02,
         sigma1_lattice: float = 0.02,
@@ -54,8 +50,6 @@ class bfnBase(nn.Module):
         super().__init__()
         self.cspnet = cspnet
         self.num_atom_types = num_atom_types
-        self.max_axes = max_axes
-        self.max_syms = max_syms
         self.device = device
         self.sigma1_coord = torch.tensor(
             sigma1_coord, dtype=torch.float32, device=self.device

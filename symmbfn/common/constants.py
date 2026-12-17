@@ -1,5 +1,15 @@
 # Adapted from github.com/txie-93/cdvae, cdvae/common/constants.py.
 
+# Site symmetries follow pyxtal's site_symmetry.to_one_hot: one categorical per
+# fixed lattice direction, the union of the symmetry directions of all crystal
+# families (pyxtal.constants.all_sym_directions).
+NUM_SYMMETRY_AXES = 15
+# Symmetries possible along one direction: 1, -1, 2, m, 3, 2/m, 4, -4, -3, 6, -6,
+# 4/m, 6/m (pyxtal site_symmetry.get_highest_symmetry).
+NUM_AXIS_SYMMETRIES = 13
+# Space groups, numbered 1 to 230 in the International Tables for Crystallography.
+NUM_SPACEGROUPS = 230
+
 CompScalerMeans = [
     21.194441759304013,
     58.20212663122281,

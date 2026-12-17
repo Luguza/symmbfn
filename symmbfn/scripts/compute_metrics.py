@@ -26,6 +26,11 @@ from scipy.spatial.distance import jensenshannon
 from scipy.stats import wasserstein_distance
 from tqdm import tqdm
 
+from symmbfn.common.constants import (
+    NUM_AXIS_SYMMETRIES,
+    NUM_SPACEGROUPS,
+    NUM_SYMMETRY_AXES,
+)
 from symmbfn.common.data_utils import lattice_from_ks
 from symmbfn.scripts.eval_utils import (
     DEFAULT_SEED,
@@ -45,12 +50,9 @@ from symmbfn.scripts.eval_utils import (
 CrystalNNFP = CrystalNNFingerprint.from_preset("ops")
 CompFP = ElementProperty.from_preset("magpie")
 
-SITE_SYMM_AXES = 15
-SITE_SYMM_PGS = 13
-SITE_SYMM_DIM = SITE_SYMM_AXES * SITE_SYMM_PGS
-SG_SYM = {spacegroup: Group(spacegroup) for spacegroup in range(1, 231)}
+SG_SYM = {spacegroup: Group(spacegroup) for spacegroup in range(1, NUM_SPACEGROUPS + 1)}
 SG_TO_WP_TO_SITE_SYMM = dict()
-for spacegroup in range(1, 231):
+for spacegroup in range(1, NUM_SPACEGROUPS + 1):
     SG_TO_WP_TO_SITE_SYMM[spacegroup] = dict()
     for wp in SG_SYM[spacegroup].Wyckoff_positions:
         wp.get_site_symmetry()
@@ -74,7 +76,7 @@ def modify_frac_coords_one(
     spacegroup: torch.Tensor,
 ):
     spacegroup = spacegroup.item()
-    site_symm_axis = site_symm.reshape(-1, SITE_SYMM_AXES, SITE_SYMM_PGS).to(
+    site_symm_axis = site_symm.reshape(-1, NUM_SYMMETRY_AXES, NUM_AXIS_SYMMETRIES).to(
         dtype=torch.float32
     )
     # Get site symmetry of each WP for the spacegroup
@@ -440,7 +442,9 @@ class GenEval:
     def spacegroup_plot(self, model_path: str):
         class_labels = [c.spacegroup for c in self.valid_samples]
         # gt_spacegroup = [c.spacegroup for c in self.gt_crys]
-        categories = [i for i in range(1, 231)]  # Sort for consistent order
+        categories = [
+            i for i in range(1, NUM_SPACEGROUPS + 1)
+        ]  # Sort for consistent order
         counts = [class_labels.count(category) for category in categories]
         total = len(class_labels)
         percentages = [(count / total) * 100 for count in counts]

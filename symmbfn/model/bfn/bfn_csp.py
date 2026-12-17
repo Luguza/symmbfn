@@ -7,6 +7,7 @@ import torch
 import torch.nn.functional as F
 
 # from absl import logging
+from symmbfn.common.constants import NUM_AXIS_SYMMETRIES, NUM_SYMMETRY_AXES
 from symmbfn.common.data_utils import mask_ks, sg_to_ks_mask
 from symmbfn.model.bfn.bfn_base import bfnBase
 
@@ -55,7 +56,7 @@ class bfn4CSP(bfnBase):
             mu_lattice_t: [B, 6] lattice ks means of the B crystals.
             gamma_lattice: [B, 1] gamma(t) of the lattice flow.
             num_atoms: [B] asymmetric atoms per crystal.
-            theta_sym: [N * max_axes, max_syms] site-symmetry probabilities.
+            theta_sym: [N * 15, 13] site-symmetry probabilities.
             spacegroup: [B] space-group numbers.
             segment_ids: [N] crystal index of each atom.
             prop: [B] conditioning property, or None.
@@ -64,7 +65,7 @@ class bfn4CSP(bfnBase):
         Returns:
             coord_pred: [N, 3] predicted fractional coordinates in [0, 1).
             lattice_pred: [B, 6] predicted ks, masked by the space group.
-            sym_out: [N * max_axes, max_syms] predicted site-symmetry probabilities.
+            sym_out: [N * 15, 13] predicted site-symmetry probabilities.
         """
 
         lattice_final, coord_final, sym_out = self.cspnet(
@@ -98,7 +99,7 @@ class bfn4CSP(bfnBase):
         )
         coord_pred = coord_pred % 1.0
         # coord_pred = torch.clamp(coord_pred, 0, 1)
-        sym_out = sym_out.view((-1, self.max_syms))
+        sym_out = sym_out.view((-1, NUM_AXIS_SYMMETRIES))
         return coord_pred, lattice_pred, sym_out
 
     def continuous_time_losses(
@@ -126,14 +127,14 @@ class bfn4CSP(bfnBase):
             ks: [B, 6] lattice ks.
             num_atoms: [B] asymmetric atoms per crystal.
             spacegroup: [B] space-group numbers.
-            site_syms: One-hot site symmetries, max_axes rows of max_syms per atom.
+            site_syms: One-hot site symmetries, 15 axes of 13 classes per atom.
             segment_ids: [N] crystal index of each atom.
             prop: [B] conditioning property, or None.
 
         Returns:
             posloss: [N] coordinate loss per atom.
             latticeloss: [B] lattice loss per crystal.
-            sym_loss: [N * max_axes] site-symmetry loss per axis.
+            sym_loss: [N * 15] site-symmetry loss per axis.
             assets: (mu_coord, coord_pred, gamma_coord) for inspection.
         """
         ks = ks.view(-1, 6)
@@ -149,7 +150,7 @@ class bfn4CSP(bfnBase):
 
         theta_sym = self.discrete_bayesian_flow(
             x=site_syms,
-            t=atom_time.repeat_interleave(self.max_axes).unsqueeze(-1),
+            t=atom_time.repeat_interleave(NUM_SYMMETRY_AXES).unsqueeze(-1),
             beta1=self.beta1_sym,
         )
         # sigma1_coord = self.sigma1_coord / (num_atoms.index_select(0, segment_ids).view(-1, 1).float()**(1/3))
@@ -195,7 +196,7 @@ class bfn4CSP(bfnBase):
         sym_loss = self.continuous_time_loss_for_discrete_data(
             x=site_syms,
             x_pred=sym_out,
-            t=atom_time.repeat_interleave(self.max_axes),
+            t=atom_time.repeat_interleave(NUM_SYMMETRY_AXES),
             beta1=self.beta1_sym,
         )
 
@@ -254,9 +255,9 @@ class bfn4CSP(bfnBase):
         ro_coord = torch.tensor(1, dtype=torch.float32).to(self.device)
         ro_lattice = torch.tensor(1, dtype=torch.float32).to(self.device)
 
-        theta_sym = torch.ones((n_nodes * self.max_axes, self.max_syms)).to(
+        theta_sym = torch.ones((n_nodes * NUM_SYMMETRY_AXES, NUM_AXIS_SYMMETRIES)).to(
             self.device
-        ) * (1 / self.max_syms)
+        ) * (1 / NUM_AXIS_SYMMETRIES)
 
         if sample_steps is None:
             sample_steps = self.sample_steps
@@ -321,8 +322,8 @@ class bfn4CSP(bfnBase):
         )
 
         sym_final = F.one_hot(
-            torch.multinomial(sym_final_out, num_samples=1), self.max_syms
+            torch.multinomial(sym_final_out, num_samples=1), NUM_AXIS_SYMMETRIES
         ).squeeze()
-        sym_final = sym_final.view(-1, self.max_axes, self.max_syms)
+        sym_final = sym_final.view(-1, NUM_SYMMETRY_AXES, NUM_AXIS_SYMMETRIES)
         theta_traj.append((mu_pos_final, types, mu_lattice_final, sym_final))
         return theta_traj
