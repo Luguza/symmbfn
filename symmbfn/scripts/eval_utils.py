@@ -25,6 +25,7 @@ sys.path.append(".")
 
 from symmbfn.common.constants import CompScalerMeans, CompScalerStds
 from symmbfn.common.data_utils import StandardScaler, chemical_symbols
+from symmbfn.common.utils import load_envs
 
 if TYPE_CHECKING:
     from symmbfn.scripts.compute_metrics import Crystal
@@ -73,12 +74,14 @@ def load_data(file_path: str):
 
 
 def load_config(model_path: str | Path):
+    load_envs()  # hparams.yaml resolves ${oc.env:...} paths
     with initialize_config_dir(str(model_path)):
         cfg = compose(config_name="hparams")
     return cfg
 
 
 def load_model(model_path: Path, load_data: bool = False, testing: bool = True):
+    load_envs()  # hparams.yaml resolves ${oc.env:...} paths
     with initialize_config_dir(str(model_path)):
         cfg = compose(config_name="hparams")
         model = hydra.utils.instantiate(
