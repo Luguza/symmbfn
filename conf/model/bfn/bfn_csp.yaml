@@ -4,9 +4,10 @@ sigma1_lattice: 0.02
 beta1_sym: 2
 sample_steps: 500
 t_min: 0.0001
-smooth: False
-pred_atom_type: False
 num_atom_types: 100
+cspnet:
+  smooth: False
+  pred_atom_type: False
 
 
 defaults:

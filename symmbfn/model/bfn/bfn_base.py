@@ -24,8 +24,6 @@ class bfnBase(nn.Module):
     Args:
         cspnet: Network that predicts all variables from the current inputs.
         beta1_sym: Final accuracy beta(1) of the site-symmetry flow.
-        smooth: Unused.
-        pred_atom_type: Unused.
         num_atom_types: Number of atom-type classes K.
         device: Device for the schedule constants.
         sigma1_coord: Final standard deviation sigma1 of the coordinate flow.
@@ -38,8 +36,6 @@ class bfnBase(nn.Module):
         self,
         cspnet: CSPNet,
         beta1_sym: float,
-        smooth: bool = True,
-        pred_atom_type: bool = True,
         num_atom_types: int = 100,
         device: torch.device = DEVICE,
         sigma1_coord: float = 0.02,

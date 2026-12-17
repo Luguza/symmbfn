@@ -5,9 +5,10 @@ beta1: 0.75
 beta1_sym: 1.5
 sample_steps: 100
 t_min: 0.0001
-smooth: True
-pred_atom_type: True
 num_atom_types: 100
+cspnet:
+  smooth: True
+  pred_atom_type: True
 
 
 defaults:
