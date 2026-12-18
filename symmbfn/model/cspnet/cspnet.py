@@ -297,14 +297,14 @@ class CSPNet(nn.Module):
 
         self.smooth = smooth
         if self.smooth:
-            self.node_embedding = nn.Linear(num_atom_types, latent_dim)
+            self.atom_type_embedding = nn.Linear(num_atom_types, latent_dim)
         else:
-            self.node_embedding = nn.Embedding(num_atom_types, latent_dim)
+            self.atom_type_embedding = nn.Embedding(num_atom_types, latent_dim)
         self.spacegroup_embedding = nn.Embedding(NUM_SPACEGROUPS + 1, latent_dim)
         self.coord_embedding = nn.Linear(3, latent_dim)
         self.sym_axis_embedding = nn.Linear(NUM_AXIS_SYMMETRIES, latent_dim)
         self.sym_embedding = nn.Linear(latent_dim, latent_dim)
-        self.atom_latent_emb = nn.Linear(5 * latent_dim, hidden_dim)
+        self.node_embedding = nn.Linear(5 * latent_dim, hidden_dim)
         self.lattice_embedding = nn.Linear(6, latent_dim)
         if act_fn == "silu":
             self.act_fn = nn.SiLU()
@@ -399,9 +399,9 @@ class CSPNet(nn.Module):
 
         edge2graph = node2graph[edges[0]]
         if self.smooth:
-            node_features = self.node_embedding(atom_types)
+            node_features = self.atom_type_embedding(atom_types)
         else:
-            node_features = self.node_embedding(atom_types - 1)
+            node_features = self.atom_type_embedding(atom_types - 1)
 
         t_per_atom = t.repeat_interleave(num_atoms, dim=0)
         spacegroup_per_atom = spacegroup.repeat_interleave(num_atoms, dim=0)
@@ -409,7 +409,7 @@ class CSPNet(nn.Module):
             [node_features, t_per_atom, spacegroup_per_atom, sym_axis_emb, coord_emb],
             dim=1,
         )
-        node_features = self.atom_latent_emb(node_features)
+        node_features = self.node_embedding(node_features)
         lattices = self.lattice_embedding(lattices)
 
         for i in range(0, self.num_layers):
