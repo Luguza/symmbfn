@@ -14,7 +14,7 @@ The framework supports two tasks:
 We recommend [micromamba](https://mamba.readthedocs.io/en/latest/user_guide/micromamba.html) for environment management. If `micromamba activate` reports `Shell not initialized`, run `micromamba shell init --shell bash` once and open a new shell.
 
 ```bash
-micromamba env create -f env_gpu.yml
+micromamba env create -f env_symmbfn.yml
 micromamba activate symmbfn
 pip install -e .
 pre-commit install
@@ -128,6 +128,20 @@ python symmbfn/scripts/energy_relaxation.py \
 
 Relaxes generated structures and reports post-relaxation energies.
 
+### Formation energy
+
+M3GNet needs a newer Python and torch than SymmBFN, so it has its own environment:
+
+```bash
+micromamba env create -f env_m3gnet.yml
+micromamba activate m3gnet
+python symmbfn/scripts/predict_formation_energy.py \
+  --input_path <path/to/structures.csv> \
+  --output_path <path/to/output.csv>
+```
+
+Copies the input CSV and adds the column `formation_energy_m3gnet` (eV/atom), predicted from the `cif` column.
+
 ### CSP generation
 
 ```bash
@@ -154,7 +168,8 @@ symmbfn/
 │   └── scripts/         # generation.py, compute_metrics.py, evaluate.py
 ├── conf/                # Hydra config tree (data/, model/, optim/, train/, logging/)
 ├── data/                # Dataset splits and cached graph tensors
-├── env_gpu.yml          # Conda environment specification
+├── env_symmbfn.yml      # Conda environment for training and generation
+├── env_m3gnet.yml       # Conda environment for formation energy prediction
 └── setup.py
 ```
 

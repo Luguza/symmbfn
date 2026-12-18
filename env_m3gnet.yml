@@ -1,0 +1,13 @@
+name: m3gnet
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+    - matgl==4.2.0
+    - pymatgen-core==2026.12.15
+    # torch-geometric 2.8.1 crashes on import with torch 2.16.
+    - torch==2.8.0
+    - torch-geometric==2.8.1
+    - tqdm==4.70.2
