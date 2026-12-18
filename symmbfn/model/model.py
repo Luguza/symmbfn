@@ -45,12 +45,32 @@ class CrystalDNG(BaseModule):
 
         self.bfn = hydra.utils.instantiate(self.hparams.bfn)
 
-    def forward(self, data: Batch):
+    def forward(
+        self,
+        data: Batch,
+        target_property: float | None = None,
+        guidance_weight: float = 1.0,
+    ):
+        """Sample one crystal per entry of the batch.
+
+        Args:
+            data: Batch with the space group and atom count of each crystal.
+            target_property: Property value for every crystal, or None for no
+                property.
+            guidance_weight: Classifier-free guidance weight; 1 is plain conditioning.
+
+        Returns:
+            The sampled variables by name, and the raw output of the BFN.
+        """
         outputs = {}
         segment_ids = data.batch
         num_atoms = data.num_atoms
         num_crystals = num_atoms.size(0)
-        prop = data.prop
+        prop = None
+        if target_property is not None:
+            prop = torch.full(
+                (num_crystals,), target_property, device=data.batch.device
+            )
         spacegroup = data.spacegroup
         n_nodes = data.batch.shape[0]
         theta_chain = self.bfn(
@@ -60,6 +80,7 @@ class CrystalDNG(BaseModule):
             segment_ids=segment_ids,
             spacegroup=spacegroup,
             prop=prop,
+            guidance_weight=guidance_weight,
         )
         outputs["num_atoms"] = num_atoms
         outputs["frac_coords"], h, lattices, syms = theta_chain[-1]

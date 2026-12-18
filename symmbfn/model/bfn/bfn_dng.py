@@ -58,6 +58,30 @@ class bfn4DNG(bfnBase):
         )
         self.beta1 = torch.tensor(beta1, dtype=torch.float32, device=self.device)
 
+    @staticmethod
+    def guide_probabilities(
+        conditional: torch.Tensor, unconditional: torch.Tensor, guidance_weight: float
+    ) -> torch.Tensor:
+        """Classifier-free guidance of class probabilities.
+
+            p = softmax(ln p_uncond + w * (ln p_cond - ln p_uncond))
+
+        Args:
+            conditional: [..., K] probabilities p_cond predicted with the property.
+            unconditional: [..., K] probabilities p_uncond predicted without it.
+            guidance_weight: Guidance weight w.
+
+        Returns:
+            [..., K] guided probabilities p.
+        """
+        smallest = torch.finfo(conditional.dtype).tiny  # keeps ln(0) finite
+        guided_logits = torch.lerp(
+            unconditional.clamp(min=smallest).log(),
+            conditional.clamp(min=smallest).log(),
+            guidance_weight,
+        )
+        return F.softmax(guided_logits, dim=-1)
+
     def interdependency_modeling(
         self,
         time: torch.Tensor,
@@ -72,6 +96,7 @@ class bfn4DNG(bfnBase):
         segment_ids: torch.Tensor,
         prop: torch.Tensor | None = None,
         inference: bool = False,
+        guidance_weight: float = 1.0,
     ):
         """Predict the clean data from the current input distributions.
 
@@ -83,6 +108,13 @@ class bfn4DNG(bfnBase):
 
         Coordinates are then wrapped into [0, 1), and the lattice ks are projected
         onto the subspace allowed by the space group.
+
+        If the guidance weight w is not 1, a second network call without the
+        property gives the classifier-free guidance
+
+            eps_pred = eps_uncond + w * (eps_cond - eps_uncond)
+
+        and the same combination of the log-probabilities of the discrete variables.
 
         Args:
             time: [B, 1] time per crystal.
@@ -97,6 +129,8 @@ class bfn4DNG(bfnBase):
             segment_ids: [N] crystal index of each atom.
             prop: [B] conditioning property, or None.
             inference: Unused.
+            guidance_weight: Guidance weight w; 0 ignores the property, 1 is plain
+                conditioning, larger values follow the property more strongly.
 
         Returns:
             coord_pred: [N, 3] predicted fractional coordinates in [0, 1).
@@ -105,7 +139,7 @@ class bfn4DNG(bfnBase):
             sym_out: [N * 15, 13] predicted site-symmetry probabilities.
         """
 
-        lattice_final, coord_final, k_hat, sym_out = self.cspnet(
+        network_inputs = (
             time,
             theta_type,
             mu_pos_t,
@@ -114,8 +148,18 @@ class bfn4DNG(bfnBase):
             segment_ids,
             theta_sym,
             spacegroup,
-            prop,
         )
+        lattice_final, coord_final, k_hat, sym_out = self.cspnet(
+            *network_inputs, prop=prop
+        )
+        if guidance_weight != 1.0:
+            lattice_uncond, coord_uncond, k_hat_uncond, sym_uncond = self.cspnet(
+                *network_inputs, prop=None
+            )
+            lattice_final = torch.lerp(lattice_uncond, lattice_final, guidance_weight)
+            coord_final = torch.lerp(coord_uncond, coord_final, guidance_weight)
+            k_hat = self.guide_probabilities(k_hat, k_hat_uncond, guidance_weight)
+            sym_out = self.guide_probabilities(sym_out, sym_uncond, guidance_weight)
 
         eps_lattice_pred = lattice_final  # + mu_lattice_t
         eps_lattice_pred = torch.clamp(eps_lattice_pred, min=-10, max=10)
@@ -258,6 +302,7 @@ class bfn4DNG(bfnBase):
         prop: torch.Tensor | None,
         segment_ids: torch.Tensor,
         sample_steps: int | None = None,
+        guidance_weight: float = 1.0,
     ):
         """Sample crystals with n Bayesian update steps from the priors.
 
@@ -284,6 +329,8 @@ class bfn4DNG(bfnBase):
             prop: [B] conditioning property, or None.
             segment_ids: [N] crystal index of each atom.
             sample_steps: Number of steps n, or None for self.sample_steps.
+            guidance_weight: Classifier-free guidance weight w; 1 is plain
+                conditioning.
 
         Returns:
             A one-element list with the tuple (coords [N, 3], atom types one-hot
@@ -325,6 +372,7 @@ class bfn4DNG(bfnBase):
                 segment_ids=segment_ids,
                 prop=prop,
                 inference=True,
+                guidance_weight=guidance_weight,
             )
             # -------coords
             mu_pos_t, ro_coord = self.bayesian_update_continuous_var(
@@ -368,6 +416,7 @@ class bfn4DNG(bfnBase):
                 segment_ids=segment_ids,
                 prop=prop,
                 inference=True,
+                guidance_weight=guidance_weight,
             )
         )
 

@@ -9,6 +9,8 @@ num_atom_types: 100
 cspnet:
   smooth: True
   pred_atom_type: True
+  property_conditioning: False
+  property_drop_probability: 0.1
 
 
 defaults:

@@ -24,7 +24,12 @@ from symmbfn.scripts.eval_utils import (
 warnings.filterwarnings("ignore")
 
 
-def gen_crystals(loader: DataLoader, model: CrystalDNG):
+def gen_crystals(
+    loader: DataLoader,
+    model: CrystalDNG,
+    target_property: float | None,
+    guidance_weight: float,
+):
 
     frac_coords = []
     num_atoms = []
@@ -39,7 +44,7 @@ def gen_crystals(loader: DataLoader, model: CrystalDNG):
             spacegroups.append(batch.spacegroup)
             if torch.cuda.is_available():
                 batch.cuda()
-            outputs, traj = model(batch)
+            outputs, traj = model(batch, target_property, guidance_weight)
             print(time.time() - start)
             # new_frac_coords, new_num_atoms, new_atom_types, new_site_symm = modify_frac_coords_one(, , , 225)
 
@@ -91,7 +96,6 @@ class GenDataset(Dataset):
         data = Data(
             num_atoms=torch.LongTensor([num_atom]),
             num_nodes=num_atom,
-            prop=-2,
             spacegroup=torch.LongTensor([self.spacegroups[index]]),
         )
         # if self.is_carbon:
@@ -99,13 +103,20 @@ class GenDataset(Dataset):
         return data
 
 
-def main(model_path: str, dist_path: str, n_samples: int):
+def main(
+    model_path: str,
+    dist_path: str,
+    n_samples: int,
+    target_property: float | None,
+    guidance_weight: float,
+):
 
     model_Path = Path(model_path)
     model, test_loader, cfg = load_model(
         model_Path,
         load_data=False,
     )
+    model.eval()
     if torch.cuda.is_available():
         model.to("cuda")
 
@@ -116,7 +127,7 @@ def main(model_path: str, dist_path: str, n_samples: int):
 
     start_time = time.time()
     (frac_coords, atom_types, syms, ks, num_atoms, spacegroups) = gen_crystals(
-        test_loader, model
+        test_loader, model, target_property, guidance_weight
     )
 
     # if args.label == '':
@@ -143,6 +154,8 @@ if __name__ == "__main__":
     parser.add_argument("--model_path", required=True)
     parser.add_argument("--n_samples", required=True)
     parser.add_argument("--dist_path", required=True)
+    parser.add_argument("--target_property", type=float, default=None)
+    parser.add_argument("--guidance_weight", type=float, default=1.0)
     parser.add_argument("--seed", type=int, default=DEFAULT_SEED)
     args = parser.parse_args()
 
@@ -152,4 +165,10 @@ if __name__ == "__main__":
         model_path = os.path.join(args.model_path, folder)
         print(model_path)
         seed_everything(args.seed)
-        main(model_path, args.dist_path, int(args.n_samples))
+        main(
+            model_path,
+            args.dist_path,
+            int(args.n_samples),
+            args.target_property,
+            args.guidance_weight,
+        )

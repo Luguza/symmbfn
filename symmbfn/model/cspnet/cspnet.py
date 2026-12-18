@@ -54,6 +54,47 @@ class SinusoidalTimeEmbeddings(nn.Module):
         return embeddings.squeeze(1)
 
 
+class PropertyEmbedding(nn.Module):
+    """Embedding of a scalar crystal property for classifier-free guidance."""
+
+    def __init__(self, dim: int, drop_probability: float):
+        """Embed a property c, or its absence, with a two-layer MLP phi_c and a
+        learned vector e_null::
+
+            E_c(c) = phi_c(c),  E_c(no property) = e_null
+
+        Args:
+            dim: output size.
+            drop_probability: probability per crystal of replacing phi_c(c) by
+                e_null in training mode.
+        """
+        super().__init__()
+        self.mlp = nn.Sequential(nn.Linear(1, dim), nn.SiLU(), nn.Linear(dim, dim))
+        self.null_embedding = nn.Parameter(torch.randn(dim))  # learned null embedding
+        self.drop_probability = drop_probability
+
+    def forward(self, prop: torch.Tensor | None, num_crystals: int) -> torch.Tensor:
+        """Embed the property of each crystal.
+
+        Args:
+            prop: [num_crystals] property values c, or None for no property.
+            num_crystals: number of crystals in the batch.
+
+        Returns:
+            [num_crystals, dim] embeddings E_c.
+        """
+        null_embeddings = self.null_embedding.expand(num_crystals, -1)
+        if prop is None:
+            return null_embeddings
+        embeddings = self.mlp(prop.unsqueeze(-1))
+        if not self.training:
+            return embeddings
+        is_dropped = (
+            torch.rand(num_crystals, 1, device=prop.device) < self.drop_probability
+        )
+        return torch.where(is_dropped, null_embeddings, embeddings)
+
+
 # Adapted from github.com/jiaor17/DiffCSP, diffcsp/pl_modules/cspnet.py.
 class SinusoidsEmbedding(nn.Module):
     """Periodic Fourier embedding of fractional vectors."""
@@ -261,6 +302,8 @@ class CSPNet(nn.Module):
         smooth: bool = True,
         pred_atom_type: bool = True,
         pred_scalar: bool = False,
+        property_conditioning: bool = False,
+        property_drop_probability: float = 0.1,
     ):
         """Embed each node (atom) i, apply num_layers CSPLayers, then read out::
 
@@ -276,7 +319,8 @@ class CSPNet(nn.Module):
         a_i is the atom type (a probability vector if smooth, else an integer), t
         the time, G the space group, s_ik in R^13 the probabilities of the 13
         symmetries on axis k = 1, ..., 15, x_i the fractional coordinates and L the
-        lattice; tau is the sinusoidal time embedding.
+        lattice; tau is the sinusoidal time embedding. With property_conditioning,
+        the property embedding E_c(c) is appended to the concatenation in h_i.
 
         Args:
             hidden_dim: size of the node features h.
@@ -292,6 +336,9 @@ class CSPNet(nn.Module):
                 look up integer atom types 1, ..., num_atom_types.
             pred_atom_type: add the atom-type head a_pred.
             pred_scalar: return one scalar per crystal from g instead of the heads.
+            property_conditioning: condition on a scalar property c of each crystal.
+            property_drop_probability: probability per crystal of hiding c in
+                training mode.
         """
         super().__init__()
 
@@ -304,7 +351,14 @@ class CSPNet(nn.Module):
         self.coord_embedding = nn.Linear(3, latent_dim)
         self.sym_axis_embedding = nn.Linear(NUM_AXIS_SYMMETRIES, latent_dim)
         self.sym_embedding = nn.Linear(latent_dim, latent_dim)
-        self.node_embedding = nn.Linear(5 * latent_dim, hidden_dim)
+        self.property_conditioning = property_conditioning
+        num_node_inputs = 5
+        if self.property_conditioning:
+            self.property_embedding = PropertyEmbedding(
+                latent_dim, property_drop_probability
+            )
+            num_node_inputs += 1
+        self.node_embedding = nn.Linear(num_node_inputs * latent_dim, hidden_dim)
         self.lattice_embedding = nn.Linear(6, latent_dim)
         if act_fn == "silu":
             self.act_fn = nn.SiLU()
@@ -381,7 +435,8 @@ class CSPNet(nn.Module):
             site_syms: [num_nodes * 15, 13] site-symmetry probabilities s, one
                 row per node and axis.
             spacegroup: [num_crystals] space-group numbers G.
-            prop: unused.
+            prop: [num_crystals] property values c, or None for no property; used
+                only with property_conditioning.
 
         Returns:
             If pred_scalar, [num_crystals, 1] scalars. Else the tuple
@@ -399,17 +454,23 @@ class CSPNet(nn.Module):
 
         edge2graph = node2graph[edges[0]]
         if self.smooth:
-            node_features = self.atom_type_embedding(atom_types)
+            atom_type_emb = self.atom_type_embedding(atom_types)
         else:
-            node_features = self.atom_type_embedding(atom_types - 1)
+            atom_type_emb = self.atom_type_embedding(atom_types - 1)
 
         t_per_atom = t.repeat_interleave(num_atoms, dim=0)
         spacegroup_per_atom = spacegroup.repeat_interleave(num_atoms, dim=0)
-        node_features = torch.cat(
-            [node_features, t_per_atom, spacegroup_per_atom, sym_axis_emb, coord_emb],
-            dim=1,
-        )
-        node_features = self.node_embedding(node_features)
+        node_inputs = [
+            atom_type_emb,
+            t_per_atom,
+            spacegroup_per_atom,
+            sym_axis_emb,
+            coord_emb,
+        ]
+        if self.property_conditioning:
+            property_emb = self.property_embedding(prop, num_crystals=len(num_atoms))
+            node_inputs.append(property_emb.repeat_interleave(num_atoms, dim=0))
+        node_features = self.node_embedding(torch.cat(node_inputs, dim=1))
         lattices = self.lattice_embedding(lattices)
 
         for i in range(0, self.num_layers):

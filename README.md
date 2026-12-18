@@ -59,6 +59,9 @@ python symmbfn/model/symmbfn_train.py data=perov
 # Train the CSP variant
 python symmbfn/model/symmbfn_train.py model=csp
 
+# DNG conditioned on the property `data.prop`, with classifier-free guidance
+python symmbfn/model/symmbfn_train.py model.bfn.cspnet.property_conditioning=True
+
 # Adjust loss weights
 python symmbfn/model/symmbfn_train.py model.cost_sym=15 model.cost_type=5
 
@@ -103,6 +106,8 @@ python symmbfn/scripts/generation.py \
 - `--model_path` — directory containing the Hydra run output (subfolders are scanned automatically).
 - `--n_samples` — number of structures to generate.
 - `--dist_path` — path to the `dist.pt` distribution file for the target dataset (e.g. `data/mp_20/dist.pt`).
+- `--target_property` — property value to condition on, in the units of `data.prop`. Needs a model trained with `property_conditioning=True`; omit it to sample without a property.
+- `--guidance_weight` — classifier-free guidance weight (default 1, plain conditioning). Larger values follow the target more strongly; any value other than 1 doubles the network calls.
 
 ---
 
