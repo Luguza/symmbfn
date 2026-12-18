@@ -10,6 +10,12 @@ MP-20 includes almost all experimentally stable materials from the Materials Pro
 
 All 45231 are experimentally synthesizable. All materials are at local energy minimum after DFT relaxation. In addition, we only select materials with energy above the hull smaller than 0.08 eV/atom and formation energy smaller than 2 eV/atom.
 
+## Predicted formation energy
+
+The column `formation_energy_m3gnet` in `train_bg.csv`, `val_bg.csv` and `test_bg.csv` is the formation energy in eV/atom predicted by M3GNet (`materialyze/M3GNet-Eform-MP-2019.4.1`, matgl 4.2.0). Created with `symmbfn/scripts/predict_formation_energy.py` in the `m3gnet` environment.
+
+These labels follow the Materials Project energy corrections of 2019, while `formation_energy_per_atom` follows the MP2020 corrections, so the two columns differ systematically for compounds with Br, I, Se, Te, Sb or S (for example by +0.53 eV per Br atom).
+
 ## Visualization of structures
 
 <p align="center">
