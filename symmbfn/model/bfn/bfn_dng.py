@@ -62,14 +62,14 @@ class bfn4DNG(bfnBase):
     def guide_probabilities(
         conditional: torch.Tensor, unconditional: torch.Tensor, guidance_weight: float
     ) -> torch.Tensor:
-        """Classifier-free guidance of class probabilities.
+        """Classifier-free guidance of class probabilities (Ho & Salimans, 2022).
 
             p = softmax(ln p_uncond + w * (ln p_cond - ln p_uncond))
 
         Args:
             conditional: [..., K] probabilities p_cond predicted with the property.
             unconditional: [..., K] probabilities p_uncond predicted without it.
-            guidance_weight: Guidance weight w.
+            guidance_weight: Guidance weight w; the paper's weight is w - 1.
 
         Returns:
             [..., K] guided probabilities p.
