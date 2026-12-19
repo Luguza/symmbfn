@@ -119,10 +119,12 @@ def test_csp_losses_match_reference():
 
 
 def test_csp_sample_matches_reference():
-    types = training_batch()["x"]
-    coords, sampled_types, ks, site_syms = sample(build_csp(), types=types)
+    atom_types = training_batch()["x"]
+    coords, sampled_atom_types, ks, site_syms = sample(
+        build_csp(), atom_types=atom_types
+    )
     assert coords.shape == (NUM_NODES, 3)
-    assert torch.equal(sampled_types, types)
+    assert torch.equal(sampled_atom_types, atom_types)
     assert ks.shape == (NUM_CRYSTALS, 6)
     assert site_syms.shape == (NUM_NODES, NUM_SYMMETRY_AXES, NUM_AXIS_SYMMETRIES)
     assert_sums_match((coords, ks), CSP_SAMPLE_SUMS)
@@ -130,20 +132,22 @@ def test_csp_sample_matches_reference():
 
 def test_dng_losses_match_reference():
     batch = training_batch()
-    coord_loss, type_loss, lattice_loss, sym_loss, _ = (
+    coord_loss, atom_type_loss, lattice_loss, sym_loss, _ = (
         build_dng().continuous_time_losses(TIMES, **batch)
     )
     assert coord_loss.shape == (NUM_NODES,)
-    assert type_loss.shape == (NUM_NODES,)
+    assert atom_type_loss.shape == (NUM_NODES,)
     assert lattice_loss.shape == (NUM_CRYSTALS,)
     assert sym_loss.shape == (NUM_NODES * NUM_SYMMETRY_AXES,)
-    assert_sums_match((coord_loss, type_loss, lattice_loss, sym_loss), DNG_LOSS_SUMS)
+    assert_sums_match(
+        (coord_loss, atom_type_loss, lattice_loss, sym_loss), DNG_LOSS_SUMS
+    )
 
 
 def test_dng_sample_matches_reference():
-    coords, types, ks, site_syms = sample(build_dng())
+    coords, atom_types, ks, site_syms = sample(build_dng())
     assert coords.shape == (NUM_NODES, 3)
-    assert types.shape == (NUM_NODES, NUM_ATOM_TYPES)
+    assert atom_types.shape == (NUM_NODES, NUM_ATOM_TYPES)
     assert ks.shape == (NUM_CRYSTALS, 6)
     assert site_syms.shape == (NUM_NODES, NUM_SYMMETRY_AXES, NUM_AXIS_SYMMETRIES)
     assert_sums_match((coords, ks), DNG_SAMPLE_SUMS)

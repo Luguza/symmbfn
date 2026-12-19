@@ -87,7 +87,7 @@ class bfn4DNG(bfnBase):
         time: torch.Tensor,
         mu_pos_t: torch.Tensor,
         gamma_coord: torch.Tensor,
-        theta_type: torch.Tensor,
+        theta_atom_type: torch.Tensor,
         mu_lattice_t: torch.Tensor,
         gamma_lattice: torch.Tensor,
         num_atoms: torch.Tensor,
@@ -120,7 +120,7 @@ class bfn4DNG(bfnBase):
             time: [B, 1] time per crystal.
             mu_pos_t: [N, 3] coordinate means of the N asymmetric atoms.
             gamma_coord: [N, 1] gamma(t) of the coordinate flow.
-            theta_type: [N, num_atom_types] atom-type probabilities.
+            theta_atom_type: [N, num_atom_types] atom-type probabilities.
             mu_lattice_t: [B, 6] lattice ks means of the B crystals.
             gamma_lattice: [B, 1] gamma(t) of the lattice flow.
             num_atoms: [B] asymmetric atoms per crystal.
@@ -141,7 +141,7 @@ class bfn4DNG(bfnBase):
 
         network_inputs = (
             time,
-            theta_type,
+            theta_atom_type,
             mu_pos_t,
             mu_lattice_t,
             num_atoms,
@@ -213,15 +213,15 @@ class bfn4DNG(bfnBase):
 
         Returns:
             posloss: [N] coordinate loss per atom.
-            type_loss: [N] atom-type loss per atom.
+            atom_type_loss: [N] atom-type loss per atom.
             latticeloss: [B] lattice loss per crystal.
             sym_loss: [N * 15] site-symmetry loss per axis.
             assets: (mu_coord, k_hat, coord_pred, gamma_coord) for inspection.
         """
         ks = ks.view(-1, 6)
-        types = F.one_hot(x, num_classes=self.num_atom_types)
+        atom_types = F.one_hot(x, num_classes=self.num_atom_types)
         site_syms = site_syms.view((-1, site_syms.size()[-1]))
-        # type = torch.unsqueeze(x, dim=-1)
+        # atom_type = torch.unsqueeze(x, dim=-1)
         mask = t > self.t_min
         # bayesian update
         atom_time = t.index_select(0, segment_ids)
@@ -229,7 +229,9 @@ class bfn4DNG(bfnBase):
         t = torch.clamp(t, min=self.t_min)
         atom_time = torch.clamp(atom_time, min=self.t_min)
 
-        theta_type = self.discrete_bayesian_flow(x=types, t=atom_time, beta1=self.beta1)
+        theta_atom_type = self.discrete_bayesian_flow(
+            x=atom_types, t=atom_time, beta1=self.beta1
+        )
         theta_sym = self.discrete_bayesian_flow(
             x=site_syms,
             t=atom_time.repeat_interleave(NUM_SYMMETRY_AXES).unsqueeze(-1),
@@ -258,7 +260,7 @@ class bfn4DNG(bfnBase):
             t,
             mu_pos_t=mu_coord,
             gamma_coord=gamma_coord,
-            theta_type=theta_type,
+            theta_atom_type=theta_atom_type,
             mu_lattice_t=mu_lattice,
             gamma_lattice=gamma_lattice,
             num_atoms=num_atoms,
@@ -274,8 +276,8 @@ class bfn4DNG(bfnBase):
         latticeloss = self.continuous_time_loss_for_continuous_data(
             x=ks, x_pred=lattice_pred, t=t, sigma1=self.sigma1_lattice
         )
-        type_loss = self.continuous_time_loss_for_discrete_data(
-            x=types, x_pred=k_hat, t=atom_time, beta1=self.beta1
+        atom_type_loss = self.continuous_time_loss_for_discrete_data(
+            x=atom_types, x_pred=k_hat, t=atom_time, beta1=self.beta1
         )
 
         sym_loss = self.continuous_time_loss_for_discrete_data(
@@ -287,7 +289,7 @@ class bfn4DNG(bfnBase):
 
         return (
             posloss,
-            type_loss,
+            atom_type_loss,
             latticeloss,
             sym_loss,
             (mu_coord, k_hat, coord_pred, gamma_coord),
@@ -342,7 +344,7 @@ class bfn4DNG(bfnBase):
         ro_coord = torch.tensor(1, dtype=torch.float32).to(self.device)
         ro_lattice = torch.tensor(1, dtype=torch.float32).to(self.device)
 
-        theta_type = torch.ones((n_nodes, self.num_atom_types)).to(self.device) * (
+        theta_atom_type = torch.ones((n_nodes, self.num_atom_types)).to(self.device) * (
             1 / self.num_atom_types
         )
         theta_sym = torch.ones((n_nodes * NUM_SYMMETRY_AXES, NUM_AXIS_SYMMETRIES)).to(
@@ -363,7 +365,7 @@ class bfn4DNG(bfnBase):
                 time=t,
                 mu_pos_t=mu_pos_t,
                 gamma_coord=gamma_coord,
-                theta_type=theta_type,
+                theta_atom_type=theta_atom_type,
                 mu_lattice_t=mu_lattice_t,
                 gamma_lattice=gamma_lattice,
                 num_atoms=num_atoms,
@@ -392,9 +394,9 @@ class bfn4DNG(bfnBase):
             ks_mask, ks_add = sg_to_ks_mask(spacegroup)
             mu_lattice_t = mask_ks(mu_lattice_t, ks_mask, ks_add)
 
-            # ------------types
-            theta_type = self.bayesian_update_discrete_var(
-                theta_type, k_hat, self.beta1, i, sample_steps
+            # ------------atom types
+            theta_atom_type = self.bayesian_update_discrete_var(
+                theta_atom_type, k_hat, self.beta1, i, sample_steps
             )
 
             # ----------syms
@@ -407,7 +409,7 @@ class bfn4DNG(bfnBase):
                 time=torch.ones((num_crystals, 1)).to(self.device),
                 mu_pos_t=mu_pos_t,
                 gamma_coord=1 - self.sigma1_coord**2,
-                theta_type=theta_type,
+                theta_atom_type=theta_atom_type,
                 mu_lattice_t=mu_lattice_t,
                 gamma_lattice=1 - self.sigma1_lattice**2,
                 num_atoms=num_atoms,
@@ -420,12 +422,12 @@ class bfn4DNG(bfnBase):
             )
         )
 
-        type_final = F.one_hot(
+        atom_type_final = F.one_hot(
             torch.multinomial(k_hat_final, num_samples=1), self.num_atom_types
         ).squeeze()
         sym_final = F.one_hot(
             torch.multinomial(sym_final_out, num_samples=1), NUM_AXIS_SYMMETRIES
         ).squeeze()
         sym_final = sym_final.view(-1, NUM_SYMMETRY_AXES, NUM_AXIS_SYMMETRIES)
-        theta_traj.append((mu_pos_final, type_final, mu_lattice_final, sym_final))
+        theta_traj.append((mu_pos_final, atom_type_final, mu_lattice_final, sym_final))
         return theta_traj

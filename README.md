@@ -63,7 +63,7 @@ python symmbfn/model/symmbfn_train.py model=csp
 python symmbfn/model/symmbfn_train.py model.bfn.cspnet.property_conditioning=True
 
 # Adjust loss weights
-python symmbfn/model/symmbfn_train.py model.cost_sym=15 model.cost_type=5
+python symmbfn/model/symmbfn_train.py model.cost_sym=15 model.cost_atom_type=5
 
 # Multi-run hyperparameter sweep (uses joblib launcher)
 python symmbfn/model/symmbfn_train.py -m \
@@ -82,7 +82,7 @@ python symmbfn/model/symmbfn_train.py -m \
 | `model.bfn.sample_steps` | 100 | 500 | Steps used during generation |
 | `model.cost_coord` | 1 | 1 | Coordinate loss weight |
 | `model.cost_lattice` | 0.1 | 0.1 | Lattice loss weight |
-| `model.cost_type` | 3 | — | Atom type loss weight (CSP gets the types as input) |
+| `model.cost_atom_type` | 3 | — | Atom type loss weight (CSP gets the types as input) |
 | `model.cost_sym` | 10 | 10 | Symmetry loss weight |
 | `optim.optimizer.lr` | 1e-3 | 1e-3 | Learning rate |
 
