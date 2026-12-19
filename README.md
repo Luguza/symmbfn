@@ -135,11 +135,11 @@ Relaxes generated structures and reports post-relaxation energies.
 
 ### Formation energy
 
-M3GNet needs a newer Python and torch than SymmBFN, so it has its own environment:
+The pretrained energy models (M3GNet, CHGNet) need a newer Python and torch than SymmBFN, so they share their own environment:
 
 ```bash
-micromamba env create -f env_m3gnet.yml
-micromamba activate m3gnet
+micromamba env create -f env_postprocessing.yml
+micromamba activate symmbfn-postprocessing
 python symmbfn/scripts/predict_formation_energy.py \
   --input_path <path/to/structures.csv> \
   --output_path <path/to/output.csv>
@@ -174,7 +174,7 @@ symmbfn/
 ├── conf/                # Hydra config tree (data/, model/, optim/, train/, logging/)
 ├── data/                # Dataset splits and cached graph tensors
 ├── env_symmbfn.yml      # Conda environment for training and generation
-├── env_m3gnet.yml       # Conda environment for formation energy prediction
+├── env_postprocessing.yml # Conda environment for the pretrained energy models (M3GNet, CHGNet)
 └── setup.py
 ```
 

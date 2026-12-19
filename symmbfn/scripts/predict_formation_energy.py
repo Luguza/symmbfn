@@ -1,6 +1,7 @@
 """Add M3GNet formation energies to a CSV of crystal structures.
 
-Runs in the `m3gnet` environment (env_m3gnet.yml), not in `symmbfn`.
+Runs in the `symmbfn-postprocessing` environment (env_postprocessing.yml),
+not in `symmbfn`.
 """
 
 from __future__ import annotations
